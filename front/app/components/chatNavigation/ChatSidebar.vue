@@ -8,8 +8,12 @@ defineEmits<{
 </script>
 
 <template>
-  <aside class="flex-1 p-4 gap-4 flex flex-col border-r border-gray-700 bg-[#0e1425]">
-    <ChatFilteringPanel />
-    <UserList @chat-selected="$emit('chatSelected')" />
-  </aside>
+  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-transparent p-3">
+    <div class="flex shrink-0 flex-col gap-2.5 px-0.5">
+      <ChatFilteringPanel />
+    </div>
+    <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <UserList @chat-selected="$emit('chatSelected')" />
+    </div>
+  </div>
 </template>

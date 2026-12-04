@@ -40,11 +40,11 @@ type CallSocketHandlers = {
 }
 
 type RoomState = {
-  self: { userId: string; group: string | null; producers: ProducerKind[]; sessionId: string }
-  participants: Array<{ userId: string; group: string | null; producers: ProducerKind[] }>
+  self: { userId: string, group: string | null, producers: ProducerKind[], sessionId: string }
+  participants: Array<{ userId: string, group: string | null, producers: ProducerKind[] }>
 }
 
-type AuthResult = { resumed: boolean; sessionId: string; state?: RoomState };
+type AuthResult = { resumed: boolean, sessionId: string, state?: RoomState };
 
 const CALL_ENDED_CLOSE_CODE = 4410;
 const CALL_KICKED_CLOSE_CODE = 4403;
@@ -285,7 +285,7 @@ async function restartTransportIce(direction: "send" | "recv"): Promise<void> {
     await transport.restartIce({ iceParameters });
     console.info(`[call] ICE restart applied direction=${direction} in ${Date.now() - startedAt}ms`);
     iceRestartTimers[direction] = setTimeout(() => {
-      delete iceRestartTimers[direction];
+      Reflect.deleteProperty(iceRestartTimers, direction);
       iceRestartInFlight.delete(direction);
       if (shouldRetryIceRestart(transport.connectionState)) {
         if (iceRestartAttempts[direction] >= 6) handlers.onRecoveryRequired?.();
@@ -315,7 +315,7 @@ function scheduleIceRestart(direction: "send" | "recv", delayMs?: number): void 
   }
   const delay = delayMs ?? Math.min(30_000, 1_000 * (2 ** attempts));
   iceRestartTimers[direction] = setTimeout(() => {
-    delete iceRestartTimers[direction];
+    Reflect.deleteProperty(iceRestartTimers, direction);
     iceRestartAttempts[direction] += 1;
     void restartTransportIce(direction).catch((error) => {
       console.warn(`[call] ICE restart failed direction=${direction} attempt=${iceRestartAttempts[direction]}`, error);
@@ -327,8 +327,8 @@ function scheduleIceRestart(direction: "send" | "recv", delayMs?: number): void 
 }
 
 async function openSocketAndAuthenticate(
-  params: { mediaServiceUrl: string; callToken: string },
-  authPayload: { sessionId?: string; resume: boolean; previousToken?: string },
+  params: { mediaServiceUrl: string, callToken: string },
+  authPayload: { sessionId?: string, resume: boolean, previousToken?: string },
 ): Promise<AuthResult> {
   const callServerHost = new URL(params.mediaServiceUrl).host;
   const unavailableMessage = `Сервер звонков ${callServerHost} не отвечает. Проверьте MEDIA_SERVICE_PUBLIC_URL и доступность порта.`;
@@ -342,8 +342,9 @@ async function openSocketAndAuthenticate(
       clearHeartbeat();
       const reason = intentionalClose
         ? "intentional"
-        : event.code === CALL_ENDED_CLOSE_CODE || event.code === CALL_KICKED_CLOSE_CODE ? "ended"
-        : event.code === CALL_SESSION_EXPIRED_CLOSE_CODE ? "session-expired" : "unexpected";
+        : event.code === CALL_ENDED_CLOSE_CODE || event.code === CALL_KICKED_CLOSE_CODE
+          ? "ended"
+          : event.code === CALL_SESSION_EXPIRED_CLOSE_CODE ? "session-expired" : "unexpected";
       const error = event.code === CALL_SESSION_EXPIRED_CLOSE_CODE
         ? new Error("CALL_SESSION_EXPIRED")
         : new Error(`Call socket closed (code ${event.code}): ${event.reason || "no reason"}`);
@@ -487,7 +488,7 @@ async function setupTransport(direction: "send" | "recv"): Promise<Transport> {
       iceRestartAttempts[direction] = 0;
       const timer = iceRestartTimers[direction];
       if (timer) clearTimeout(timer);
-      delete iceRestartTimers[direction];
+      Reflect.deleteProperty(iceRestartTimers, direction);
       iceRestartInFlight.delete(direction);
       handlers.onIceRestartState?.(false, direction);
     } else if (state === "failed" || state === "disconnected") {

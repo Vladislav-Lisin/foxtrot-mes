@@ -18,6 +18,12 @@ export const startCall = async (chatId?: string) => {
   return (await response.json()) as CallResponse;
 };
 
+export const joinCommunityVoice = async (communityId: string, channelId: string): Promise<CallResponse> => {
+  const response = await secureFetch(`${apiBase()}/calls/community/${communityId}/channels/${channelId}/join`, { method: "POST" });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось войти в голосовой канал"));
+  return await response.json() as CallResponse;
+};
+
 export const getCall = async (callId: string) => {
   const response = await secureFetch(`${apiBase()}/calls/${callId}`, {
     method: "GET",
@@ -44,9 +50,10 @@ export const getActiveCallForChat = async (chatId: string): Promise<CallResponse
   return (await response.json()) as CallResponse;
 };
 
-export const joinCall = async (callId: string) => {
+export const joinCall = async (callId: string, password?: string | null) => {
   const response = await secureFetch(`${apiBase()}/calls/${callId}/join`, {
     method: "POST",
+    body: JSON.stringify({ password: password ?? null }),
   });
 
   if (!response.ok) {
@@ -74,4 +81,71 @@ export const endCall = async (callId: string) => {
   if (!response.ok) {
     throw new Error(await extractErrorMessage(response, "Не удалось завершить звонок"));
   }
+};
+
+// ---------- гости и пароль конференции ----------
+
+export type CallInfo = {
+  active: boolean
+  standalone: boolean
+  requiresPassword: boolean
+  ownerId: string
+}
+
+// Без авторизации: страница входа гостя узнаёт, нужен ли пароль
+export const getCallInfo = async (callId: string) => {
+  const response = await secureFetch(`${apiBase()}/calls/${callId}/info`);
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Конференция не найдена"));
+  }
+
+  return (await response.json()) as CallInfo;
+};
+
+// Вход гостем: без учётной записи, только для конференций по ссылке
+export const guestJoinCall = async (callId: string, password: string | null, name: string) => {
+  const response = await fetch(`${apiBase()}/calls/${callId}/guest-join`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password, name }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Не удалось войти в конференцию"));
+  }
+
+  return (await response.json()) as CallResponse;
+};
+
+// Пароль конференции: задаёт создатель, пустое значение - снять пароль
+export const setCallPassword = async (callId: string, password: string | null) => {
+  const response = await secureFetch(`${apiBase()}/calls/${callId}/password`, {
+    method: "PUT",
+    body: JSON.stringify({ password }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Не удалось поменять пароль конференции"));
+  }
+};
+
+// Удалить участника из конференции (только создатель)
+export const kickCallParticipant = async (callId: string, userId: string) => {
+  const response = await secureFetch(`${apiBase()}/calls/${callId}/participants/${userId}/kick`, { method: "POST" });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Не удалось удалить участника"));
+  }
+};
+
+// Публичные ключи личности участников конференции (гости ключей не имеют)
+export const fetchCallIdentityKeys = async (callId: string): Promise<Record<string, string>> => {
+  const response = await secureFetch(`${apiBase()}/calls/${callId}/keys`);
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Не удалось загрузить ключи участников"));
+  }
+
+  return (await response.json()) as Record<string, string>;
 };

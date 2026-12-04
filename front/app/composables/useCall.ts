@@ -4,6 +4,8 @@ import type { CallResponse, CallNotification, CallParticipantState, ProducerKind
 import { apiBase } from "~/api/apiBase";
 import { reconnectDelayMs } from "~/utils/reconnectBackoff";
 import { joinCallWithPassword } from "~/api/joinCallWithPassword";
+import { joinCommunityVoice } from "~/api/calls";
+import { secureFetch } from "~/api/auth";
 
 // Хоткеи переключения цветовой группы - "0" снимает группу (обратно в общий канал).
 // Не привязано жёстко к двум цветам - просто пример набора, можно расширять.
@@ -31,7 +33,7 @@ const readStoredGuestToken = (callId: string): string | undefined => {
   try {
     const raw = sessionStorage.getItem(GUEST_CALL_TOKEN_KEY);
     if (!raw) return undefined;
-    const stored = JSON.parse(raw) as { callId?: unknown; token?: unknown };
+    const stored = JSON.parse(raw) as { callId?: unknown, token?: unknown };
     return stored.callId === callId && typeof stored.token === "string" ? stored.token : undefined;
   } catch {
     return undefined;
@@ -153,8 +155,8 @@ export const useCall = () => {
       participants.value = { ...participants.value, [userId]: { ...p, speaking } };
     },
     onRoomState: (state: {
-      self: { userId: string; group: string | null; producers: ProducerKind[]; sessionId: string }
-      participants: Array<{ userId: string; group: string | null; producers: ProducerKind[] }>
+      self: { userId: string, group: string | null, producers: ProducerKind[], sessionId: string }
+      participants: Array<{ userId: string, group: string | null, producers: ProducerKind[] }>
     }) => {
       myGroup.value = state.self.group;
       const next: Record<string, CallParticipantState> = {};
@@ -366,6 +368,15 @@ export const useCall = () => {
     return call;
   };
 
+  const enterCommunityVoice = async (communityId: string, channelId: string) => {
+    isGuest.value = false;
+    guestCredentials.value = null;
+    callPassword.value = null;
+    const call = await joinCommunityVoice(communityId, channelId);
+    await enterCall(call);
+    return call;
+  };
+
   // Гость - без учётной записи, у него свой токен; авторизованный - обычный вход
   const isGuest = useState<boolean>("call_is_guest", () => false);
   const guestCredentials = useState<{ callId: string, password: string | null, name: string } | null>("call_guest_credentials", () => null);
@@ -413,7 +424,9 @@ export const useCall = () => {
 
   const refreshCallNames = async (callId: string) => {
     try {
-      const response = await fetch(`${apiBase()}/calls/${callId}/names`);
+      const response = isGuest.value
+        ? await fetch(`${apiBase()}/calls/${callId}/names`)
+        : await secureFetch(`${apiBase()}/calls/${callId}/names`);
       if (response.ok) callNames.value = (await response.json()) as Record<string, string>;
     } catch {
       // имена - не критично: без них покажем короткий id
@@ -688,6 +701,7 @@ export const useCall = () => {
 
     startChatCall,
     startStandaloneCall,
+    enterCommunityVoice,
     joinExistingCall,
     leaveActiveCall,
     endActiveCall,

@@ -1,5 +1,9 @@
+<script setup lang="ts">
+import { ru } from "@nuxt/ui/locale";
+</script>
+
 <template>
-  <UApp>
+  <UApp :locale="ru">
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>

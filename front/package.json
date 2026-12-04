@@ -12,7 +12,8 @@
     "docker:build": "docker compose build",
     "docker:up": "docker compose up --detach",
     "docker:down": "docker compose down",
-    "docker:dev": "docker compose --profile dev up --build"
+    "docker:dev": "docker compose --profile dev up --build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.95",
@@ -33,6 +34,7 @@
     "@types/sockjs-client": "^1.5.4",
     "eslint": "^10.0.2",
     "typescript": "^5.9.3",
+    "vitest": "^3.2.7",
     "vue-tsc": "^3.2.5"
   },
   "packageManager": "pnpm@10.30.3"

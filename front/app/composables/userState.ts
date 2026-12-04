@@ -7,6 +7,8 @@ export interface User {
   statusText?: string | null
   // Постоянное описание профиля ("о себе")
   bio?: string | null
+  // Фон по умолчанию для всех чатов (фон конкретного чата важнее)
+  defaultBackgroundUrl?: string | null
 }
 
 const TOKEN_KEY = "auth_token";

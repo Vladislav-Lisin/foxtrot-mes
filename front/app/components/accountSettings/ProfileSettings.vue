@@ -2,8 +2,11 @@
 import { useUserState } from "~/composables/userState";
 import { updateUserSettings, uploadAvatar, resetAvatar } from "~/api/settings";
 import { apiBase } from "~/api/apiBase";
+import { logoutUser } from "~/api/auth";
 
 const { user, setUser } = useUserState();
+const { resetChatUiForAccountSwitch } = useChats();
+const loggingOut = ref(false);
 
 const emit = defineEmits(["close", "save"]);
 
@@ -109,6 +112,20 @@ async function saveProfile() {
     isSaving.value = false;
   }
 }
+
+const logout = async () => {
+  loggingOut.value = true;
+  try {
+    await logoutUser();
+    // Закрываем WebSocket и сбрасываем список чатов, чтобы следующий вход не видел чужие данные
+    await useChatSocket().disconnect();
+    await resetChatUiForAccountSwitch();
+    emit("close");
+    await navigateTo("/authorization");
+  } finally {
+    loggingOut.value = false;
+  }
+};
 </script>
 
 <template>
@@ -141,7 +158,7 @@ async function saveProfile() {
     <div class="flex items-center gap-2">
       <UButton
         variant="ghost"
-        color="warning"
+        color="primary"
         label="Изменить фотографию"
         :loading="isUploadingAvatar"
         @click="avatarInput?.click()"
@@ -164,7 +181,7 @@ async function saveProfile() {
         placeholder="Имя"
       />
 
-      <p class="text-gray-400 mt-1 text-sm">
+      <p class="mt-1 text-sm text-[var(--ink-2)]">
         Укажите имя для Вашего профиля.
       </p>
 
@@ -176,7 +193,7 @@ async function saveProfile() {
         placeholder="ID пользователя"
       />
 
-      <p class="text-gray-400 mt-1 text-sm">
+      <p class="mt-1 text-sm text-[var(--ink-2)]">
         Придумайте @tag для Вашего профиля.
       </p>
 
@@ -189,7 +206,7 @@ async function saveProfile() {
         maxlength="100"
       />
 
-      <p class="text-gray-400 mt-1 text-sm">
+      <p class="mt-1 text-sm text-[var(--ink-2)]">
         Виден всем рядом с вашим именем, даже без захода в профиль. Оставьте пустым, чтобы убрать.
       </p>
 
@@ -202,22 +219,35 @@ async function saveProfile() {
         maxlength="200"
       />
 
-      <p class="text-gray-400 mt-1 text-sm">
+      <p class="mt-1 text-sm text-[var(--ink-2)]">
         Постоянное описание профиля - видно в мини-профиле собеседника.
       </p>
     </UFieldGroup>
 
     <UButton
       class="w-full max-w-70 justify-center"
-      color="warning"
+      color="primary"
       label="Готово"
       variant="subtle"
       :disabled="isSaving"
       @click="saveProfile"
     />
 
-    <p v-if="errorMessage" class="mt-3 text-sm text-red-400">
+    <p v-if="errorMessage" class="mt-3 text-sm text-[var(--err)]">
       {{ errorMessage }}
     </p>
+
+    <!-- Внизу, отдельно от сохранения профиля: выход - действие необратимое для текущей сессии -->
+    <div class="mt-6 w-full max-w-70 border-t border-[var(--rule)] pt-4">
+      <UButton
+        class="w-full justify-center"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-log-out"
+        label="Выйти из аккаунта"
+        :loading="loggingOut"
+        @click="logout"
+      />
+    </div>
   </div>
 </template>

@@ -64,19 +64,24 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
 
 <template>
   <div class="flex flex-col items-center justify-center gap-4 p-4">
-    <UPageCard class="w-full max-w-md bg-[#0e1425]">
+    <UPageCard class="w-full max-w-md border-[var(--rule)] bg-[var(--paper-3)]">
       <UAuthForm
         :schema="schema"
-        title="Авторизация"
-        description="Войдите в свой аккаунт"
+        title="Вход"
+        description="Продолжите переписку и звонки с того места, где остановились"
         icon="i-lucide-door-open"
         :fields="fields"
+        :loading="loading"
         :submit="{
           label: 'Войти',
-          color: 'warning'
+          color: 'primary',
+          loading
         }"
         @submit="onSubmit"
       />
+      <p v-if="error" class="mt-3 text-center text-sm text-[var(--err)]" role="alert">
+        {{ error }}
+      </p>
     </UPageCard>
   </div>
 </template>

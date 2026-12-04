@@ -148,16 +148,16 @@ const toggleFullscreen = async () => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-[#0b1220]">
-    <div v-if="activeCall && !connecting" class="flex shrink-0 justify-center py-1 text-sm tabular-nums text-gray-300">
+  <div class="flex h-full flex-col bg-[var(--paper-0)] text-[var(--ink-1)]" data-theme="call">
+    <div v-if="activeCall && !connecting" class="flex shrink-0 justify-center py-1 text-sm tabular-nums text-[var(--ink-2)]">
       {{ elapsedLabel }}
     </div>
-    <div v-if="connecting" class="flex flex-1 items-center justify-center text-gray-400">
+    <div v-if="connecting" class="flex flex-1 items-center justify-center text-[var(--ink-3)]">
       Подключение...
     </div>
 
-    <div v-else-if="spotlightTile" class="flex min-h-0 flex-1 flex-col-reverse gap-1 overflow-hidden p-1 sm:flex-row">
-      <div class="flex flex-none gap-1 overflow-x-auto sm:w-40 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
+    <div v-else-if="spotlightTile" class="flex min-h-0 flex-1 flex-col-reverse gap-2 overflow-hidden p-2 sm:flex-row">
+      <div class="flex flex-none gap-2 overflow-x-auto sm:w-44 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
         <div v-for="tile in sideTiles" :key="tile.key" class="h-20 w-32 flex-none sm:h-24 sm:w-full">
           <CallParticipantTile
             :video-track="tile.videoTrack"
@@ -170,7 +170,7 @@ const toggleFullscreen = async () => {
         </div>
       </div>
 
-      <div ref="spotlightEl" class="relative min-h-0 min-w-0 flex-1 bg-black">
+      <div ref="spotlightEl" class="relative min-h-0 min-w-0 flex-1 bg-[var(--paper-4)]">
         <CallParticipantTile
           :video-track="spotlightTile.videoTrack"
           :audio-track="spotlightTile.audioTrack"
@@ -190,7 +190,7 @@ const toggleFullscreen = async () => {
       </div>
     </div>
 
-    <div v-else class="grid min-h-0 flex-1 auto-rows-fr gap-1 overflow-hidden p-1" :style="gridStyle">
+    <div v-else class="grid min-h-0 flex-1 auto-rows-fr gap-2 overflow-hidden p-2" :style="gridStyle">
       <CallParticipantTile
         v-for="tile in allTiles"
         :key="tile.key"
@@ -203,15 +203,15 @@ const toggleFullscreen = async () => {
       />
     </div>
 
-    <div v-if="reconnecting" class="flex items-center justify-center gap-2 bg-yellow-500/10 px-4 py-2 text-sm text-yellow-400">
+    <div v-if="reconnecting" class="mx-auto mb-2 flex w-[min(92%,40rem)] items-center justify-center gap-2 rounded-lg border border-[var(--accent-line)] bg-[var(--warn-soft)] px-4 py-2 text-sm text-[var(--accent)]">
       <UIcon name="i-lucide-loader-circle" class="h-4 w-4 animate-spin" />
       {{ reconnectFailed ? "Восстановление затянулось — продолжаем автоматические попытки…" : (networkOnline ? "Связь прервалась — переподключаемся…" : "Сеть недоступна — ждём восстановления…") }}
     </div>
-    <div v-else-if="iceRestarting" class="flex items-center justify-center gap-2 bg-yellow-500/10 px-4 py-2 text-sm text-yellow-400">
+    <div v-else-if="iceRestarting" class="mx-auto mb-2 flex w-[min(92%,40rem)] items-center justify-center gap-2 rounded-lg border border-[var(--accent-line)] bg-[var(--warn-soft)] px-4 py-2 text-sm text-[var(--accent)]">
       <UIcon name="i-lucide-loader-circle" class="h-4 w-4 animate-spin" />
       Восстанавливаем медиасоединение…
     </div>
-    <div v-else-if="reconnectFailed" class="flex items-center justify-center gap-2 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+    <div v-else-if="reconnectFailed" class="mx-auto mb-2 flex w-[min(92%,40rem)] items-center justify-center gap-2 rounded-lg border border-[var(--err-line)] bg-[var(--err-soft)] px-4 py-2 text-sm text-[var(--err)]">
       <UIcon name="i-lucide-wifi-off" class="h-4 w-4" />
       Пока нет соединения. Автоматически продолжаем попытки переподключения.
     </div>
@@ -219,7 +219,7 @@ const toggleFullscreen = async () => {
     <div v-if="activeCall" class="flex items-center justify-center gap-2 px-4 pb-1">
       <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-link" label="Скопировать ссылку на звонок" @click="copyCallLink" />
     </div>
-    <div v-if="myGroup" class="px-4 pb-2 text-center text-sm text-gray-400">
+    <div v-if="myGroup" class="px-4 pb-2 text-center text-sm text-[var(--ink-3)]">
       Ваша группа: <UBadge :label="myGroup" variant="soft" />
     </div>
 

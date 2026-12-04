@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from "@nuxt/ui";
+
 const emit = defineEmits<{
   openSearch: []
+  openGroupInfo: []
 }>();
 
-const { selectedChat, uploadBackground, resetBackground, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone } = useChats();
+const { selectedChat, uploadBackground, resetBackground, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone, togglePin, leaveGroup } = useChats();
 const toast = useToast();
 
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -86,18 +89,82 @@ const handleDeleteForEveryone = async () => {
   }
 };
 
-const menuItems = computed(() => [[
-  { label: "Сменить фон чата", icon: "i-lucide-image", onSelect: triggerBackgroundPicker },
-  ...(selectedChat.value?.backgroundUrl
-    ? [{ label: "Сбросить фон чата", icon: "i-lucide-image-off", onSelect: handleResetBackground }]
-    : []),
-  { label: "Поиск по сообщениям", icon: "i-lucide-search", onSelect: () => emit("openSearch") },
-], [
-  selectedChat.value?.blockedByMe
-    ? { label: "Разблокировать", icon: "i-lucide-circle-check", onSelect: handleToggleBlock }
-    : { label: "Заблокировать", icon: "i-lucide-circle-slash", color: "error" as const, onSelect: handleToggleBlock },
-  { label: "Удалить чат", icon: "i-lucide-trash-2", color: "error" as const, onSelect: () => (isDeleteModalOpen.value = true) },
-]]);
+const handleTogglePin = async () => {
+  const chat = selectedChat.value;
+  if (!chat) return;
+  busy.value = true;
+  try {
+    await togglePin(chat);
+    toast.add({ title: chat.pinnedAt ? "Чат откреплён" : "Чат закреплён", color: "success" });
+  } catch (e) {
+    toast.add({ title: "Не удалось изменить закрепление", description: e instanceof Error ? e.message : String(e), color: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+// Группа, из которой уже вышли или удалены: удаляем у себя, у остальных она остаётся
+const handleDeleteLeftGroup = async () => {
+  busy.value = true;
+  try {
+    await deleteChatForMe();
+    toast.add({ title: "Группа удалена у вас", color: "success" });
+  } catch (e) {
+    toast.add({ title: "Не удалось удалить чат", description: e instanceof Error ? e.message : String(e), color: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const handleLeaveGroup = async () => {
+  const chat = selectedChat.value;
+  if (!chat) return;
+  busy.value = true;
+  try {
+    await leaveGroup(chat);
+    toast.add({ title: "Вы вышли из группы", color: "success" });
+  } catch (e) {
+    toast.add({ title: "Не удалось выйти из группы", description: e instanceof Error ? e.message : String(e), color: "error" });
+  } finally {
+    busy.value = false;
+  }
+};
+
+const menuItems = computed(() => {
+  const chat = selectedChat.value;
+  const groups: DropdownMenuItem[][] = [[
+    ...(chat?.chatId
+      ? [{
+          label: chat.pinnedAt ? "Открепить чат" : "Закрепить чат",
+          icon: chat.pinnedAt ? "i-lucide-pin-off" : "i-lucide-pin",
+          onSelect: handleTogglePin,
+        }]
+      : []),
+    { label: "Сменить фон чата", icon: "i-lucide-image", onSelect: triggerBackgroundPicker },
+    ...(chat?.backgroundUrl
+      ? [{ label: "Сбросить фон чата", icon: "i-lucide-image-off", onSelect: handleResetBackground }]
+      : []),
+    { label: "Поиск по сообщениям", icon: "i-lucide-search", onSelect: () => emit("openSearch") },
+  ]];
+  if (chat?.group) {
+    groups.push([
+      { label: "Информация о группе", icon: "i-lucide-users", onSelect: () => emit("openGroupInfo") },
+      chat.leftGroup
+        ? { label: "Удалить чат", icon: "i-lucide-trash-2", color: "error" as const, onSelect: handleDeleteLeftGroup }
+        : { label: "Выйти из группы", icon: "i-lucide-log-out", color: "error" as const, onSelect: handleLeaveGroup },
+    ]);
+  }
+  // В "Избранном" блокировать себя и удалять чат незачем, в группах для этого есть выход
+  if (!chat?.saved && !chat?.group) {
+    groups.push([
+      chat?.blockedByMe
+        ? { label: "Разблокировать", icon: "i-lucide-circle-check", onSelect: handleToggleBlock }
+        : { label: "Заблокировать", icon: "i-lucide-circle-slash", color: "error" as const, onSelect: handleToggleBlock },
+      { label: "Удалить чат", icon: "i-lucide-trash-2", color: "error" as const, onSelect: () => (isDeleteModalOpen.value = true) },
+    ]);
+  }
+  return groups;
+});
 </script>
 
 <template>
@@ -123,7 +190,7 @@ const menuItems = computed(() => [[
     <UModal v-model:open="isDeleteModalOpen" title="Удалить чат">
       <template #content>
         <div class="flex flex-col gap-4 p-4">
-          <p class="text-sm text-gray-300">
+          <p class="text-sm text-[var(--ink-2)]">
             Чат с <b>{{ selectedChat?.username }}</b> будет удалён. Выберите, как именно:
           </p>
           <div>
@@ -135,7 +202,7 @@ const menuItems = computed(() => [[
               :loading="busy"
               @click="handleDeleteForMe"
             />
-            <p class="mt-1 text-xs text-gray-400">
+            <p class="mt-1 text-xs text-[var(--ink-2)]">
               Собеседник ничего не теряет - чат и сообщения остаются у него.
             </p>
           </div>
@@ -148,7 +215,7 @@ const menuItems = computed(() => [[
               :loading="busy"
               @click="handleDeleteForEveryone"
             />
-            <p class="mt-1 text-xs text-red-400">
+            <p class="mt-1 text-xs text-[var(--err)]">
               Необратимо стирает переписку с обеих сторон.
             </p>
           </div>

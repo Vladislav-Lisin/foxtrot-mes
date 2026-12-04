@@ -95,12 +95,13 @@ export const secureFetch = async (
   return response;
 };
 
-export const registerUser = async (data: {
+// Шаг 1 регистрации: сервер проверяет данные и отправляет код на почту (аккаунт пока не создан)
+export const startRegistration = async (data: {
   username: string
   email: string
   password: string
 }) => {
-  const res = await fetch(`${apiBase()}/auth/register`, {
+  const res = await fetch(`${apiBase()}/auth/register/start`, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -110,7 +111,26 @@ export const registerUser = async (data: {
   });
 
   if (!res.ok) {
-    throw new Error(await extractErrorMessage(res, "Не удалось зарегистрироваться"));
+    throw new Error(await extractErrorMessage(res, "Не удалось отправить код на почту"));
+  }
+};
+
+// Шаг 2 регистрации: код из письма - создаём аккаунт и сразу входим
+export const confirmRegistration = async (data: {
+  email: string
+  code: string
+}) => {
+  const res = await fetch(`${apiBase()}/auth/register/confirm`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(data)
+  });
+
+  if (!res.ok) {
+    throw new Error(await extractErrorMessage(res, "Не удалось подтвердить регистрацию"));
   }
 
   const response = await res.json() as AuthApiResponse;
@@ -193,4 +213,18 @@ export const proactiveRefreshToken = async () => {
       console.error("Failed to refresh token proactively:", error);
     }
   }
+};
+
+// Выход: закрываем сессию на сервере (refresh-токен удаляется) и чистим данные в браузере.
+// Ошибку сети игнорируем - локально всё равно выходим.
+export const logoutUser = async () => {
+  const { refreshToken, clearAuth } = useUserState();
+
+  if (refreshToken.value) {
+    const logoutUrl = new URL(`${apiBase()}/auth/logout`);
+    logoutUrl.searchParams.set("refreshToken", refreshToken.value);
+    await fetch(logoutUrl.toString(), { method: "POST", credentials: "include" }).catch(() => {});
+  }
+
+  clearAuth();
 };

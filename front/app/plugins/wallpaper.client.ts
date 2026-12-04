@@ -1,0 +1,9 @@
+import { WALLPAPERS, type WallpaperName, useWallpaper } from "~/composables/useWallpaper";
+
+export default defineNuxtPlugin(() => {
+  const { selectWallpaper } = useWallpaper();
+  try {
+    const stored = localStorage.getItem("foxtrot-wallpaper");
+    if (stored && Object.hasOwn(WALLPAPERS, stored)) selectWallpaper(stored as WallpaperName);
+  } catch {}
+});

@@ -12,9 +12,24 @@ import {
   blockChatPartner as blockChatPartnerApi,
   unblockChatPartner as unblockChatPartnerApi,
   deleteChatForMe as deleteChatForMeApi,
-  deleteChatForEveryone as deleteChatForEveryoneApi
+  deleteChatForEveryone as deleteChatForEveryoneApi,
+  pinChat as pinChatApi,
+  unpinChat as unpinChatApi,
+  removeGroupMember as removeGroupMemberApi,
+  setGroupAdmin as setGroupAdminApi,
+  setGroupAvatar as setGroupAvatarApi,
+  resetGroupAvatar as resetGroupAvatarApi,
+  createGroupInvite as createGroupInviteApi,
+  deleteMessageForEveryone as deleteMessageForEveryoneApi,
+  editChatMessage as editChatMessageApi,
+  deleteMessageForMe as deleteMessageForMeApi,
+  createGroupChat as createGroupChatApi,
+  addGroupMember as addGroupMemberApi,
+  leaveGroup as leaveGroupApi
 } from "~/api/chats"
 import type {
+  AttachmentType,
+  GroupRole,
   ChatFinderResponse,
   ChatMessage,
   ChatPreviewDTO,
@@ -41,11 +56,35 @@ export type ChatPreviewUI = {
   lastMessageSenderId?: string | null
   /** null, если собеседники заблокировали друг друга (см. ChatPreviewDTO) */
   partnerOnline?: boolean | null
+  partnerLastSeenAt?: string | null
   partnerStatusText?: string | null
   partnerBio?: string | null
   backgroundUrl?: string | null
   blockedByMe?: boolean
   blockedByPartner?: boolean
+  /** "Избранное" - чат с самим собой (без звонков, блокировки и удаления) */
+  saved?: boolean
+  /** Время закрепления у текущего пользователя; null - не закреплён */
+  pinnedAt?: string | null
+  /** Групповой чат */
+  group?: boolean
+  title?: string | null
+  members?: GroupMemberUI[]
+  /** Имя автора последнего сообщения (для групп) */
+  lastMessageSenderName?: string | null
+  /** Моя роль в группе */
+  myRole?: GroupRole | null
+  /** Я больше не участник группы: история видна, писать нельзя */
+  leftGroup?: boolean
+}
+
+export type GroupMemberUI = {
+  id: string
+  username: string
+  tag: string
+  avatar: string | null
+  role: GroupRole
+  online: boolean
 }
 
 function normalizeTagForRequest(tag: string) {
@@ -54,8 +93,16 @@ function normalizeTagForRequest(tag: string) {
   return t.startsWith("@") ? t.slice(1) : t
 }
 
+// Закреплённые - сверху (по времени закрепления), остальные - по времени последнего сообщения
 function sortPreviews(list: ChatPreviewUI[]) {
   return [...list].sort((a, b) => {
+    const pinA = a.pinnedAt ? Date.parse(a.pinnedAt) : null
+    const pinB = b.pinnedAt ? Date.parse(b.pinnedAt) : null
+    if (pinA !== null || pinB !== null) {
+      if (pinA === null) return 1
+      if (pinB === null) return -1
+      return pinB - pinA
+    }
     const atA = a.lastMessageAt ? Date.parse(a.lastMessageAt) : -Infinity
     const atB = b.lastMessageAt ? Date.parse(b.lastMessageAt) : -Infinity
     return atB - atA
@@ -89,23 +136,45 @@ function upsertPreview(list: ChatPreviewUI[], incoming: ChatPreviewUI) {
 
 function dtoToPreview(dto: ChatPreviewDTO): ChatPreviewUI {
   const status = dto.status ?? (dto as ChatPreviewDTO & { lastMessageStatus?: MessageStatus }).lastMessageStatus ?? null
+  const partner = dto.partner
+  const isGroup = !!dto.group
 
   return {
-    partnerId: dto.partner.id,
+    partnerId: partner?.id ?? dto.chatId ?? "",
     chatId: dto.chatId,
-    userTag: dto.partner.tag,
-    username: dto.partner.username,
-    avatar: mediaUrl(dto.partner.avatarUrl),
+    userTag: partner?.tag ?? "",
+    // В "Избранном" собеседник - это сам пользователь, показываем название вместо его ника
+    username: isGroup ? (dto.title ?? "Группа") : dto.saved ? "Избранное" : (partner?.username ?? ""),
+    // У группы - своё фото (если поставили), у личного чата - аватарка собеседника
+    avatar: isGroup
+      ? mediaUrl(dto.groupAvatarUrl ?? null)
+      : dto.saved ? null : mediaUrl(partner?.avatarUrl ?? null),
+    myRole: dto.myRole ?? null,
+    leftGroup: dto.leftGroup ?? false,
     type: "personal",
+    saved: dto.saved ?? false,
+    pinnedAt: dto.pinnedAt ?? null,
+    group: isGroup,
+    title: dto.title ?? null,
+    members: (dto.members ?? []).map(m => ({
+      id: m.id,
+      username: m.username,
+      tag: m.tag,
+      avatar: mediaUrl(m.avatarUrl),
+      role: m.role,
+      online: m.online ?? false,
+    })),
+    lastMessageSenderName: dto.lastMessageSenderName ?? null,
     lastMessage: dto.lastMessage ?? "",
     lastMessageAt: dto.lastMessageAt ?? null,
     lastOutgoingStatus: status,
     alreadyExists: true,
     unreadCount: dto.unreadCount ?? 0,
     lastMessageSenderId: dto.lastMessageSenderId ?? null,
-    partnerOnline: dto.partner.online ?? null,
-    partnerStatusText: dto.partner.statusText ?? null,
-    partnerBio: dto.partner.bio ?? null,
+    partnerOnline: isGroup ? null : (partner?.online ?? null),
+    partnerLastSeenAt: isGroup ? null : (partner?.lastSeenAt ?? null),
+    partnerStatusText: isGroup ? null : (partner?.statusText ?? null),
+    partnerBio: isGroup ? null : (partner?.bio ?? null),
     backgroundUrl: dto.backgroundUrl ?? null,
     blockedByMe: dto.blockedByMe ?? false,
     blockedByPartner: dto.blockedByPartner ?? false,
@@ -131,7 +200,15 @@ function finderToPreview(dto: ChatFinderResponse): ChatPreviewUI {
   }
 }
 
-function decodeMessageContent(content: unknown): string {
+// Текст для превью чата: если текста нет, показываем тип вложения ("Фото"/"Видео")
+const previewTextOf = (content: string | null | undefined, attachmentType?: AttachmentType | null): string => {
+  if (content) return content;
+  if (attachmentType === "VIDEO") return "Видео";
+  if (attachmentType === "IMAGE") return "Фото";
+  return "";
+};
+
+export function decodeMessageContent(content: unknown): string {
   if (typeof content === "string") return content
   if (Array.isArray(content)) {
     try {
@@ -208,6 +285,12 @@ export const useChats = () => {
         content: decodeMessageContent(m.content),
         timestamp: m.createdAt,
         status: (m.status as ChatMessage["status"]) ?? "SENT",
+        attachmentUrl: m.attachmentUrl ?? null,
+        attachmentType: m.attachmentType ?? null,
+        edited: !!m.editedAt,
+        systemKind: m.systemKind ?? null,
+        callAnswered: m.callAnswered ?? null,
+        callDurationSec: m.callDurationSec ?? null,
       }))
 
     messagesByChatId.value = {
@@ -239,7 +322,12 @@ export const useChats = () => {
       handlers: {
         onConnectedChange: v => (isWsConnected.value = v),
         onPreview: (dto) => {
-          chatPreviews.value = upsertPreview(chatPreviews.value, dtoToPreview(dto))
+          const preview = dtoToPreview(dto)
+          chatPreviews.value = upsertPreview(chatPreviews.value, preview)
+          // Открытый чат обновляем сразу, а не через фоновое обновление статусов
+          if (selectedChat.value?.chatId === preview.chatId) {
+            selectedChat.value = { ...selectedChat.value, ...preview }
+          }
         },
         onPersonalStatus: (msg) => {
           // backend sends DELIVERED to sender with full message fields,
@@ -398,6 +486,17 @@ export const useChats = () => {
     chatTopicSub.value = null
 
     const sub = socket.subscribeChat(chatId, (msg) => {
+      // Удалено у всех - убираем сообщение из переписки у каждого участника
+      if (msg.deleted) {
+        if (msg.id) removeMessageLocally(chatId, msg.id)
+        return
+      }
+      // Текст изменён - обновляем сообщение на месте, новое сообщение не добавляем
+      if (msg.edited) {
+        if (msg.id) replaceMessageContent(chatId, msg.id, msg.content ?? "")
+        return
+      }
+
       // merge echo with optimistic message if possible
       const myIdCanon = canonicalUserId(user.value?.id)
       const senderCanon = canonicalUserId(msg.senderId)
@@ -444,7 +543,7 @@ export const useChats = () => {
           = !!myCanon && !!senderCanon && senderCanon === myCanon
         chatPreviews.value = upsertPreview(chatPreviews.value, {
           ...preview,
-          lastMessage: msg.content ?? "",
+          lastMessage: previewTextOf(msg.content, msg.attachmentType),
           lastMessageAt: new Date().toISOString(),
           ...(isOutgoing && msg.status
             ? { lastOutgoingStatus: msg.status as MessageStatus }
@@ -520,17 +619,22 @@ export const useChats = () => {
     await selectChat(preview)
   }
 
-  const sendMessage = async (content: string) => {
-    if (!import.meta.client) return
-    if (!token.value) throw new Error("no access token")
-
+  // Возвращает id чата, создавая приватный чат при первом обращении (нужно до загрузки вложения)
+  const ensureChatReady = async (): Promise<string> => {
     if (!selectedChat.value) throw new Error("chat is not selected")
     if (!selectedChat.value.chatId) {
       await ensurePrivateChatCreated()
     }
-
     const chatId = selectedChat.value?.chatId
     if (!chatId) throw new Error("chatId is null (чат ещё не создан)")
+    return chatId
+  }
+
+  const sendMessage = async (content: string, attachment?: { url: string, type: AttachmentType }) => {
+    if (!import.meta.client) return
+    if (!token.value) throw new Error("no access token")
+
+    const chatId = await ensureChatReady()
 
     // optimistic bubble
     const tempId = `temp-${Date.now()}`
@@ -543,6 +647,8 @@ export const useChats = () => {
       content,
       timestamp: Date.now(),
       status: "SENT",
+      attachmentUrl: attachment?.url ?? null,
+      attachmentType: attachment?.type ?? null,
     }
     pendingOutbox.value = { ...pendingOutbox.value, [tempId]: content }
     messagesByChatId.value = {
@@ -553,7 +659,7 @@ export const useChats = () => {
     if (preview) {
       chatPreviews.value = upsertPreview(chatPreviews.value, {
         ...preview,
-        lastMessage: content,
+        lastMessage: previewTextOf(content, attachment?.type),
         lastMessageAt: new Date().toISOString(),
         lastOutgoingStatus: "SENT",
         alreadyExists: true,
@@ -562,7 +668,7 @@ export const useChats = () => {
     }
 
     const socket = useChatSocket()
-    const payload: SendMessageRequest = { chatId, content }
+    const payload: SendMessageRequest = { chatId, content, attachmentUrl: attachment?.url }
     await connectWsIfNeeded()
     await socket.waitUntilConnected()
     await socket.send("/app/chat", payload)
@@ -589,6 +695,105 @@ export const useChats = () => {
   // Применяет изменение и к selectedChat (если это он), и к записи в списке чатов -
   // иначе шапка открытого чата и список слева после действия разошлись бы до следующей
   // полной перезагрузки превью.
+  const replaceMessageContent = (chatId: string, messageId: string, content: string) => {
+    const list = messagesByChatId.value[chatId]
+    if (!list) return
+    messagesByChatId.value = {
+      ...messagesByChatId.value,
+      [chatId]: list.map(m => (m.id === messageId ? { ...m, content, edited: true } : m)),
+    }
+  }
+
+  // Изменить текст своего сообщения (в течение 24 часов после отправки)
+  const editMessage = async (msg: ChatMessage, content: string) => {
+    const chatId = msg.chatId
+    const messageId = msg.id
+    if (!chatId || !messageId) return
+    await editChatMessageApi(chatId, messageId, content)
+    replaceMessageContent(chatId, messageId, content)
+  }
+
+  const removeMessageLocally = (chatId: string, messageId: string) => {
+    const list = messagesByChatId.value[chatId]
+    if (!list) return
+    messagesByChatId.value = { ...messagesByChatId.value, [chatId]: list.filter(m => m.id !== messageId) }
+  }
+
+  // Удалить сообщение: "me" - только у себя, "all" - у всех участников (только свои сообщения)
+  // Открыть группу по DTO с сервера (после вступления по ссылке) - добавить в список и выбрать
+  const openChatFromDto = async (dto: ChatPreviewDTO) => {
+    const preview = dtoToPreview(dto)
+    chatPreviews.value = upsertPreview(chatPreviews.value, preview)
+    await selectChat(preview)
+  }
+
+  // Участники группы: удалить (админ) и назначить админа (создатель). Изменения приходят и по WebSocket.
+  const removeMemberFromGroup = async (chat: ChatPreviewUI, userId: string) => {
+    if (!chat.chatId) return
+    await removeGroupMemberApi(chat.chatId, userId)
+  }
+
+  const setMemberAdmin = async (chat: ChatPreviewUI, userId: string, admin: boolean) => {
+    if (!chat.chatId) return
+    await setGroupAdminApi(chat.chatId, userId, admin)
+  }
+
+  const changeGroupAvatar = async (chat: ChatPreviewUI, file: File) => {
+    if (!chat.chatId) return
+    await setGroupAvatarApi(chat.chatId, file)
+  }
+
+  const resetGroupAvatar = async (chat: ChatPreviewUI) => {
+    if (!chat.chatId) return
+    await resetGroupAvatarApi(chat.chatId)
+  }
+
+  const createInvite = async (chat: ChatPreviewUI): Promise<string> => {
+    if (!chat.chatId) throw new Error("Чат ещё не создан")
+    const { token } = await createGroupInviteApi(chat.chatId)
+    return `${window.location.origin}/join/${token}`
+  }
+
+  const deleteMessage = async (msg: ChatMessage, scope: "me" | "all") => {
+    const chatId = msg.chatId
+    const messageId = msg.id
+    if (!chatId || !messageId) return
+    if (scope === "all") await deleteMessageForEveryoneApi(chatId, messageId)
+    else await deleteMessageForMeApi(chatId, messageId)
+    removeMessageLocally(chatId, messageId)
+  }
+
+  // Групповой чат: создаём и сразу открываем
+  const createGroup = async (title: string, memberTags: string[]) => {
+    const dto = await createGroupChatApi(title, memberTags)
+    const preview = dtoToPreview(dto)
+    chatPreviews.value = upsertPreview(chatPreviews.value, preview)
+    await selectChat(preview)
+  }
+
+  const addMemberToGroup = async (chat: ChatPreviewUI, tag: string) => {
+    if (!chat.chatId) return
+    const dto = await addGroupMemberApi(chat.chatId, tag)
+    const preview = dtoToPreview(dto)
+    chatPreviews.value = upsertPreview(chatPreviews.value, preview)
+    if (selectedChat.value?.chatId === chat.chatId) selectedChat.value = preview
+  }
+
+  const leaveGroup = async (chat: ChatPreviewUI) => {
+    if (!chat.chatId) return
+    await leaveGroupApi(chat.chatId)
+    removeChatFromState(chat.chatId)
+  }
+
+  // Закрепить или открепить чат у себя (состояние видно только мне)
+  const togglePin = async (chat: ChatPreviewUI) => {
+    if (!chat.chatId) return
+    const pin = !chat.pinnedAt
+    if (pin) await pinChatApi(chat.chatId)
+    else await unpinChatApi(chat.chatId)
+    applyToSelectedAndPreview(chat.chatId, { pinnedAt: pin ? new Date().toISOString() : null })
+  }
+
   const applyToSelectedAndPreview = (chatId: string, patch: Partial<ChatPreviewUI>) => {
     if (selectedChat.value?.chatId === chatId) {
       selectedChat.value = { ...selectedChat.value, ...patch }
@@ -722,6 +927,7 @@ export const useChats = () => {
     searchChat,
     selectChat,
     ensurePrivateChatCreated,
+    ensureChatReady,
     sendMessage,
     markChatRead,
     connectWsIfNeeded,
@@ -733,5 +939,17 @@ export const useChats = () => {
     deleteChatForMe,
     deleteChatForEveryone,
     searchMessagesInChat,
+    togglePin,
+    deleteMessage,
+    openChatFromDto,
+    removeMemberFromGroup,
+    setMemberAdmin,
+    changeGroupAvatar,
+    resetGroupAvatar,
+    createInvite,
+    editMessage,
+    createGroup,
+    addMemberToGroup,
+    leaveGroup,
   }
 }

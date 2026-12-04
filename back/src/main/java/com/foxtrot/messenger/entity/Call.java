@@ -21,6 +21,9 @@ public class Call {
     @Column(name = "chat_id")
     private UUID chatId;
 
+    @Column(name = "community_channel_id")
+    private UUID communityChannelId;
+
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
@@ -40,4 +43,8 @@ public class Call {
 
     @Column(name = "ended_at")
     private Instant endedAt;
+
+    // Пароль конференции (BCrypt-хеш), null - без пароля. Ставит и меняет только создатель.
+    @Column(name = "password_hash")
+    private String passwordHash;
 }

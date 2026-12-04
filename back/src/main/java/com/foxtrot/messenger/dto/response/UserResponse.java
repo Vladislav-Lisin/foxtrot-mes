@@ -14,4 +14,7 @@ public class UserResponse {
     // (список чатов, шапка чата), без захода в профиль - как в Instagram.
     public String statusText;
     public String bio;
+    public String defaultBackgroundUrl;
+    // Когда пользователь был в сети последний раз (ISO-8601), null - скрыто или неизвестно
+    public String lastSeenAt;
 }

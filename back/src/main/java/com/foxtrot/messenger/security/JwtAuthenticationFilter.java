@@ -90,7 +90,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     // каждый аутентифицированный запрос, а не только на логин, иначе статус был бы
     // по сути "последний вход", а не реальное присутствие. Троттлинг на минуту - иначе
     // почти каждый REST-запрос фронта писал бы в БД.
-    private static final Duration LAST_SEEN_UPDATE_THRESHOLD = Duration.ofMinutes(1);
+    private static final Duration LAST_SEEN_UPDATE_THRESHOLD = Duration.ofSeconds(15);
 
     private void touchLastSeen(User user) {
         LocalDateTime now = LocalDateTime.now();

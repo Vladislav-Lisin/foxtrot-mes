@@ -37,6 +37,24 @@ public class User {
     @Column(name = "bio", length = 200)
     private String bio;
 
+    // Фон по умолчанию для всех чатов. Фон конкретного чата (ChatMember.backgroundUrl) важнее.
+    @Column(name = "default_background_url")
+    private String defaultBackgroundUrl;
+
+    // Кто может добавлять пользователя в группы: EVERYONE (по умолчанию) или NOBODY
+    @Column(name = "group_invite_policy", length = 16)
+    private String groupInvitePolicy;
+
+    // Публичный ключ личности для сквозного шифрования звонков (base64, 65 байт P-256)
+    @Column(name = "identity_public_key", length = 128)
+    private String identityPublicKey;
+
+    public String getIdentityPublicKey() { return identityPublicKey; }
+    public void setIdentityPublicKey(String identityPublicKey) { this.identityPublicKey = identityPublicKey; }
+
+    public String getGroupInvitePolicy() { return groupInvitePolicy; }
+    public void setGroupInvitePolicy(String groupInvitePolicy) { this.groupInvitePolicy = groupInvitePolicy; }
+
     @Column(name = "last_seen")
     private LocalDateTime lastSeen;
 
@@ -111,6 +129,14 @@ public class User {
 
     public void setStatusText(String statusText) {
         this.statusText = statusText;
+    }
+
+    public String getDefaultBackgroundUrl() {
+        return defaultBackgroundUrl;
+    }
+
+    public void setDefaultBackgroundUrl(String defaultBackgroundUrl) {
+        this.defaultBackgroundUrl = defaultBackgroundUrl;
     }
 
     public String getBio() {

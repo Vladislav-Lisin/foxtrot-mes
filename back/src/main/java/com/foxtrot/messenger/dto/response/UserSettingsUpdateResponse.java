@@ -10,4 +10,5 @@ public class UserSettingsUpdateResponse {
     public String avatarUrl;
     public String statusText;
     public String bio;
+    public String defaultBackgroundUrl;
 }

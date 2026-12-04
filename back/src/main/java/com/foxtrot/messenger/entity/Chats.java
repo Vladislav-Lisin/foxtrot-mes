@@ -66,4 +66,47 @@ public class Chats {
     public void setLastMessageAt(Instant lastMessageAt) {
         this.lastMessageAt = lastMessageAt;
     }
+
+    // Владелец "Избранного" (чат пользователя с самим собой). unique: в базе не может быть
+    // двух "Избранных" у одного пользователя, даже если два запроса создают его одновременно -
+    // второй получит ошибку уникальности и возьмёт уже созданный чат (см. ChatService.ensureSavedChat).
+    // null у обычных чатов: в PostgreSQL несколько null в unique-колонке допустимы.
+    @Column(name = "saved_owner_id", unique = true)
+    private UUID savedOwnerId;
+
+    public UUID getSavedOwnerId() {
+        return savedOwnerId;
+    }
+
+    public void setSavedOwnerId(UUID savedOwnerId) {
+        this.savedOwnerId = savedOwnerId;
+    }
+
+    public Boolean getSaved() {
+        return savedOwnerId != null;
+    }
+
+    // Название группы (только для ChatType.GROUP)
+    @Column(name = "title", length = 100)
+    private String title;
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    // Фото группы (только для ChatType.GROUP), null - стандартная картинка
+    @Column(name = "avatar_url", length = 512)
+    private String avatarUrl;
+
+    public String getAvatarUrl() {
+        return avatarUrl;
+    }
+
+    public void setAvatarUrl(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
+    }
 }

@@ -46,4 +46,14 @@ public class ChatMember {
     @Column(name = "hidden_at")
     private Instant hiddenAt;
 
+    // Закреплённый чат - у каждого участника свой (у собеседника чат может быть не закреплён).
+    // Закреплённые показываем сверху, по времени закрепления.
+    @Column(name = "pinned_at")
+    private Instant pinnedAt;
+
+    // Вышел из группы или удалён из неё. Строка остаётся, чтобы история была видна (только чтение),
+    // пока пользователь сам не удалит чат.
+    @Column(name = "left_at")
+    private Instant leftAt;
+
 }

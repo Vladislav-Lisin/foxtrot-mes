@@ -2,15 +2,18 @@ package com.foxtrot.messenger.services;
 
 import com.foxtrot.messenger.dto.mapping.UserMapper;
 import com.foxtrot.messenger.dto.request.AuthRequest;
+import com.foxtrot.messenger.dto.request.ConfirmRegistrationRequest;
 import com.foxtrot.messenger.dto.request.RegisterRequest;
 import com.foxtrot.messenger.dto.response.AuthResponse;
 import com.foxtrot.messenger.dto.response.UserResponse;
 import com.foxtrot.messenger.entity.RefreshToken;
+import com.foxtrot.messenger.entity.PendingRegistration;
 import com.foxtrot.messenger.entity.Role;
 import com.foxtrot.messenger.entity.User;
 import com.foxtrot.messenger.entity.UserRole;
 import com.foxtrot.messenger.exception.custom.EntityAlreadyExistsException;
 import com.foxtrot.messenger.exception.custom.InvalidCredentialsException;
+import com.foxtrot.messenger.repository.PendingRegistrationRepository;
 import com.foxtrot.messenger.repository.RoleRepository;
 import com.foxtrot.messenger.repository.UserRepository;
 import com.foxtrot.messenger.security.JwtService;
@@ -23,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,12 +47,37 @@ class AuthServiceTest {
     private JwtService jwtService;
     @Mock
     private RefreshTokenService refreshTokenService;
+    @Mock
+    private PendingRegistrationRepository pendingRegistrationRepository;
+    @Mock
+    private EmailSender emailSender;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, userMapper, roleRepository, jwtService, refreshTokenService);
+        authService = new AuthService(userRepository, userMapper, roleRepository, jwtService, refreshTokenService,
+                pendingRegistrationRepository, emailSender);
+    }
+
+    private RegisterRequest registerRequest(String username, String email) {
+        RegisterRequest request = new RegisterRequest();
+        request.username = username;
+        request.email = email;
+        request.password = "password123";
+        return request;
+    }
+
+    private PendingRegistration pendingWithCode(String code, LocalDateTime expiresAt, int attempts) {
+        PendingRegistration pending = new PendingRegistration();
+        pending.setEmail("new@example.com");
+        pending.setUsername("newuser");
+        pending.setPasswordHash(new BCryptPasswordEncoder().encode("password123"));
+        pending.setCodeHash(new BCryptPasswordEncoder().encode(code));
+        pending.setExpiresAt(expiresAt);
+        pending.setAttempts(attempts);
+        pending.setLastSentAt(LocalDateTime.now().minusMinutes(5));
+        return pending;
     }
 
     private User userWithPassword(String rawPassword) {
@@ -98,12 +127,51 @@ class AuthServiceTest {
     }
 
     @Test
-    void registerCreatesUserWithDefaultPlatformRole() {
-        RegisterRequest request = new RegisterRequest();
-        request.username = "newuser";
-        request.email = "new@example.com";
-        request.password = "password123";
+    void startRegistrationSendsCodeAndStoresOnlyHashes() {
+        when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("newuser")).thenReturn(Optional.empty());
+        when(pendingRegistrationRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
 
+        authService.startRegistration(registerRequest("newuser", "new@example.com"));
+
+        ArgumentCaptor<String> sentCode = ArgumentCaptor.forClass(String.class);
+        verify(emailSender).sendRegistrationCode(eq("new@example.com"), sentCode.capture());
+        assertThat(sentCode.getValue()).matches("\\d{6}");
+
+        ArgumentCaptor<PendingRegistration> saved = ArgumentCaptor.forClass(PendingRegistration.class);
+        verify(pendingRegistrationRepository).save(saved.capture());
+        // ни код, ни пароль не лежат в базе в открытом виде
+        assertThat(saved.getValue().getCodeHash()).isNotEqualTo(sentCode.getValue());
+        assertThat(saved.getValue().getPasswordHash()).isNotEqualTo("password123");
+        // аккаунт не создаётся до подтверждения почты
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void startRegistrationFailsWhenEmailAlreadyTaken() {
+        when(userRepository.findByEmail("taken@example.com")).thenReturn(Optional.of(new User()));
+
+        assertThatThrownBy(() -> authService.startRegistration(registerRequest("newuser", "taken@example.com")))
+                .isInstanceOf(EntityAlreadyExistsException.class);
+
+        verify(emailSender, never()).sendRegistrationCode(any(), any());
+    }
+
+    @Test
+    void startRegistrationFailsWhenUsernameAlreadyTaken() {
+        when(userRepository.findByEmail("fresh@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("takenname")).thenReturn(Optional.of(new User()));
+
+        assertThatThrownBy(() -> authService.startRegistration(registerRequest("takenname", "fresh@example.com")))
+                .isInstanceOf(EntityAlreadyExistsException.class);
+
+        verify(emailSender, never()).sendRegistrationCode(any(), any());
+    }
+
+    @Test
+    void confirmRegistrationCreatesUserWhenCodeMatches() {
+        PendingRegistration pending = pendingWithCode("123456", LocalDateTime.now().plusMinutes(5), 0);
+        when(pendingRegistrationRepository.findByEmail("new@example.com")).thenReturn(Optional.of(pending));
         when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
         when(userRepository.findByUsername("newuser")).thenReturn(Optional.empty());
         when(roleRepository.findByName("USER")).thenReturn(Optional.of(new Role()));
@@ -113,44 +181,46 @@ class AuthServiceTest {
         when(refreshTokenService.create(any())).thenReturn(refreshToken);
         when(userMapper.toDto(any())).thenReturn(new UserResponse());
 
-        authService.register(request);
+        AuthResponse response = authService.confirmRegistration(new ConfirmRegistrationRequest() {{
+            email = "new@example.com";
+            code = "123456";
+        }});
 
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(savedUser.capture());
         assertThat(savedUser.getValue().getUsername()).isEqualTo("newuser");
         assertThat(savedUser.getValue().getPlatformRole()).isEqualTo(UserRole.USER);
-        // пароль не должен сохраняться в открытом виде
-        assertThat(savedUser.getValue().getPasswordHash()).isNotEqualTo("password123");
+        assertThat(savedUser.getValue().getPasswordHash()).isEqualTo(pending.getPasswordHash());
+        verify(pendingRegistrationRepository).delete(pending);
+        assertThat(response.getAccessToken()).isEqualTo("jwt-token");
     }
 
     @Test
-    void registerFailsWhenEmailAlreadyTaken() {
-        RegisterRequest request = new RegisterRequest();
-        request.username = "newuser";
-        request.email = "taken@example.com";
-        request.password = "password123";
+    void confirmRegistrationWithWrongCodeCountsAttemptAndCreatesNoUser() {
+        PendingRegistration pending = pendingWithCode("123456", LocalDateTime.now().plusMinutes(5), 0);
+        when(pendingRegistrationRepository.findByEmail("new@example.com")).thenReturn(Optional.of(pending));
 
-        when(userRepository.findByEmail("taken@example.com")).thenReturn(Optional.of(new User()));
+        assertThatThrownBy(() -> authService.confirmRegistration(new ConfirmRegistrationRequest() {{
+            email = "new@example.com";
+            code = "000000";
+        }})).isInstanceOf(IllegalArgumentException.class);
 
-        assertThatThrownBy(() -> authService.register(request))
-                .isInstanceOf(EntityAlreadyExistsException.class);
-
+        assertThat(pending.getAttempts()).isEqualTo(1);
+        verify(pendingRegistrationRepository).save(pending);
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void registerFailsWhenUsernameAlreadyTaken() {
-        RegisterRequest request = new RegisterRequest();
-        request.username = "takenname";
-        request.email = "fresh@example.com";
-        request.password = "password123";
+    void confirmRegistrationRejectsExpiredCode() {
+        PendingRegistration pending = pendingWithCode("123456", LocalDateTime.now().minusMinutes(1), 0);
+        when(pendingRegistrationRepository.findByEmail("new@example.com")).thenReturn(Optional.of(pending));
 
-        when(userRepository.findByEmail("fresh@example.com")).thenReturn(Optional.empty());
-        when(userRepository.findByUsername("takenname")).thenReturn(Optional.of(new User()));
+        assertThatThrownBy(() -> authService.confirmRegistration(new ConfirmRegistrationRequest() {{
+            email = "new@example.com";
+            code = "123456";
+        }})).isInstanceOf(IllegalArgumentException.class);
 
-        assertThatThrownBy(() -> authService.register(request))
-                .isInstanceOf(EntityAlreadyExistsException.class);
-
+        verify(pendingRegistrationRepository).delete(pending);
         verify(userRepository, never()).save(any());
     }
 }

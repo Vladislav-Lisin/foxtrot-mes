@@ -28,6 +28,24 @@ public class UserSettingsService implements IUserSettingsService {
         this.fileStorageService = fileStorageService;
     }
 
+    /** Публичный ключ личности для сквозного шифрования звонков. Ключ меняется при смене устройства. */
+    public void setIdentityPublicKey(User user, String publicKey) {
+        user.setIdentityPublicKey(IdentityKeys.validate(publicKey));
+        userRepository.save(user);
+        Activity.log("IDENTITY_KEY_UPDATED", "user", user.getId());
+    }
+
+    /** Кто может добавлять пользователя в группы: EVERYONE (по умолчанию) или NOBODY. */
+    public String getGroupInvitePolicy(User user) {
+        return user.getGroupInvitePolicy() == null ? "EVERYONE" : user.getGroupInvitePolicy();
+    }
+
+    public void setGroupInvitePolicy(User user, String policy) {
+        user.setGroupInvitePolicy(policy);
+        userRepository.save(user);
+        Activity.log("PRIVACY_GROUP_POLICY_CHANGED", "user", user.getId(), "policy", policy);
+    }
+
     @Override
     public UserSettingsUpdateResponse profileSettingsUpdate(UserSettingsUpdateRequest request, User user){
 
@@ -69,6 +87,20 @@ public class UserSettingsService implements IUserSettingsService {
         user.setAvatarUrl(url);
         userRepository.save(user);
         Activity.log("AVATAR_UPLOADED", "user", user.getId());
+        return userToSettingsUpdateMapper.toDto(user);
+    }
+
+    public UserSettingsUpdateResponse uploadDefaultChatBackground(User user, MultipartFile file) {
+        user.setDefaultBackgroundUrl(fileStorageService.store(file));
+        userRepository.save(user);
+        Activity.log("DEFAULT_BACKGROUND_UPLOADED", "user", user.getId());
+        return userToSettingsUpdateMapper.toDto(user);
+    }
+
+    public UserSettingsUpdateResponse resetDefaultChatBackground(User user) {
+        user.setDefaultBackgroundUrl(null);
+        userRepository.save(user);
+        Activity.log("DEFAULT_BACKGROUND_RESET", "user", user.getId());
         return userToSettingsUpdateMapper.toDto(user);
     }
 

@@ -4,6 +4,7 @@ import com.foxtrot.messenger.logging.Activity;
 import com.foxtrot.messenger.dto.response.CallResponse;
 import com.foxtrot.messenger.dto.ws.CallNotification;
 import com.foxtrot.messenger.entity.Call;
+import com.foxtrot.messenger.entity.Message;
 import com.foxtrot.messenger.entity.CallParticipant;
 import com.foxtrot.messenger.entity.CallStatus;
 import com.foxtrot.messenger.entity.ChatMember;
@@ -13,6 +14,8 @@ import com.foxtrot.messenger.integration.MediaServiceClient;
 import com.foxtrot.messenger.repository.CallParticipantRepository;
 import com.foxtrot.messenger.repository.CallRepository;
 import com.foxtrot.messenger.repository.ChatMemberRepository;
+import com.foxtrot.messenger.repository.CommunityChannelRepository;
+import com.foxtrot.messenger.repository.CommunityMemberRepository;
 import com.foxtrot.messenger.security.CallTokenService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -21,8 +24,11 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 
@@ -39,6 +45,11 @@ public class CallService {
     private final SimpMessagingTemplate messagingTemplate;
     private final CallRateLimiter rateLimiter;
     private final BlockService blockService;
+    private final ChatService chatService;
+    private final ChatBroadcaster chatBroadcaster;
+    private final PasswordAttemptLimiter passwordAttemptLimiter;
+    private final CommunityChannelRepository communityChannels;
+    private final CommunityMemberRepository communityMembers;
     private final String mediaServiceUrl;
 
     public CallService(CallRepository callRepository,
@@ -49,7 +60,17 @@ public class CallService {
                         SimpMessagingTemplate messagingTemplate,
                         CallRateLimiter rateLimiter,
                         BlockService blockService,
+                        ChatService chatService,
+                        ChatBroadcaster chatBroadcaster,
+                        PasswordAttemptLimiter passwordAttemptLimiter,
+                        CommunityChannelRepository communityChannels,
+                        CommunityMemberRepository communityMembers,
                         @Value("${media-service.public-url}") String mediaServiceUrl) {
+        this.communityChannels = communityChannels;
+        this.communityMembers = communityMembers;
+        this.passwordAttemptLimiter = passwordAttemptLimiter;
+        this.chatService = chatService;
+        this.chatBroadcaster = chatBroadcaster;
         this.callRepository = callRepository;
         this.callParticipantRepository = callParticipantRepository;
         this.chatMemberRepository = chatMemberRepository;
@@ -62,6 +83,49 @@ public class CallService {
     }
 
     // ---------- запуск звонка ----------
+
+    @Transactional
+    public CallResponse joinCommunityChannel(UUID communityId, UUID channelId, UUID userId) {
+        requireCommunityMember(communityId, userId);
+        var channel = communityChannels.lockById(channelId)
+                .orElseThrow(() -> new EntityNotFoundException("Channel not found"));
+        if (!communityId.equals(channel.getCommunityId()) || !"VOICE".equals(channel.getType())) {
+            throw new EntityNotFoundException("Voice channel not found");
+        }
+        var existing = callRepository.findFirstByCommunityChannelIdAndStatusIn(channelId, ACTIVE_STATUSES);
+        if (existing.isPresent()) return joinCall(existing.get().getId(), userId);
+        Call call = createCallRecord(userId, null, CallStatus.ACTIVE);
+        call.setCommunityChannelId(channelId);
+        callRepository.save(call);
+        addParticipant(call.getId(), userId);
+        return toResponse(call, callTokenService.generate(userId, call.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> communityVoiceParticipants(UUID communityId, UUID channelId, UUID userId) {
+        requireCommunityMember(communityId, userId);
+        var channel = communityChannels.findById(channelId)
+                .orElseThrow(() -> new EntityNotFoundException("Channel not found"));
+        if (!communityId.equals(channel.getCommunityId()) || !"VOICE".equals(channel.getType())) {
+            throw new EntityNotFoundException("Voice channel not found");
+        }
+        return callRepository.findFirstByCommunityChannelIdAndStatusIn(channelId, ACTIVE_STATUSES)
+                .map(call -> callParticipantRepository.findByCallId(call.getId()).stream()
+                        .filter(participant -> participant.getLeftAt() == null)
+                        .map(CallParticipant::getUserId).toList())
+                .orElseGet(List::of);
+    }
+
+    private void requireCommunityMember(UUID communityId, UUID userId) {
+        if (userId == null || communityMembers.findByCommunityIdAndUserId(communityId, userId).isEmpty()) {
+            throw new AccessDeniedException("Нет доступа к серверу");
+        }
+    }
+
+    public void assertCommunityCallAccess(UUID callId, UUID userId) {
+        Call call = getActiveOrAnyCall(callId);
+        if (call.getCommunityChannelId() != null) assertCanJoin(call, userId);
+    }
 
     @Transactional
     public CallResponse startChatCall(UUID chatId, UUID ownerId) {
@@ -136,8 +200,151 @@ public class CallService {
                 .orElse(null);
     }
 
+    /** Публичная информация о конференции для страницы входа: без неё гость не знает, нужен ли пароль. */
+    public record CallInfo(boolean active, boolean standalone, boolean requiresPassword, UUID ownerId) {}
+
+    public CallInfo getCallInfo(UUID callId) {
+        Call call = callRepository.findById(callId)
+                .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
+        return new CallInfo(
+                call.getStatus() != CallStatus.ENDED,
+                call.getChatId() == null && call.getCommunityChannelId() == null,
+                call.getPasswordHash() != null,
+                call.getOwnerId()
+        );
+    }
+
+    /** Вход гостем: без учётной записи, по ссылке. Гостю выдаётся временный id только на эту конференцию. */
+    @Transactional
+    public CallResponse guestJoin(UUID callId, String password, String name, String clientIp) {
+        Call call = requireOpenStandaloneCall(callId);
+        assertPassword(call, password, clientIp);
+
+        UUID guestId = UUID.randomUUID();
+        if (call.getStatus() == CallStatus.RINGING) {
+            call.setStatus(CallStatus.ACTIVE);
+            callRepository.save(call);
+        }
+        addParticipant(callId, guestId);
+        String displayName = name == null || name.isBlank() ? "Гость" : name.trim();
+        if (displayName.length() > 40) displayName = displayName.substring(0, 40);
+        final String guestName = displayName;
+        callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, guestId).ifPresent(p -> {
+            p.setDisplayName(guestName);
+            callParticipantRepository.save(p);
+        });
+        Activity.log("CALL_GUEST_JOINED", "call", callId);
+        return toResponse(call, callTokenService.generate(guestId, callId));
+    }
+
+    /** Публичные ключи личности участников конференции, которые сейчас внутри. Гости ключей не имеют. */
+    public java.util.Map<String, String> getParticipantIdentityKeys(UUID callId) {
+        List<UUID> inside = callParticipantRepository.findByCallId(callId).stream()
+                .filter(p -> p.getLeftAt() == null && p.getDisplayName() == null)
+                .map(CallParticipant::getUserId)
+                .toList();
+        java.util.Map<String, String> keys = new java.util.HashMap<>();
+        chatService.identityKeysOf(inside).forEach((userId, key) -> keys.put(userId.toString(), key));
+        return keys;
+    }
+
+    /**
+     * Имена участников конференции: userId -> имя. У гостя - введённое имя, у остальных - ник.
+     * Нужны, чтобы гость тоже видел, как его зовут собеседники (у него нет списка чатов).
+     */
+    public java.util.Map<String, String> getParticipantNames(UUID callId) {
+        List<CallParticipant> participants = callParticipantRepository.findByCallId(callId);
+        java.util.Map<UUID, String> usernames = chatService.usernamesOf(
+                participants.stream().filter(p -> p.getDisplayName() == null).map(CallParticipant::getUserId).toList());
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        for (CallParticipant p : participants) {
+            String name = p.getDisplayName() != null ? p.getDisplayName() + " (гость)" : usernames.get(p.getUserId());
+            if (name != null) {
+                names.put(p.getUserId().toString(), name);
+            }
+        }
+        return names;
+    }
+
+    /** Пароль конференции: задаёт и снимает только создатель (пустой пароль - снять). */
+    @Transactional
+    public void setCallPassword(UUID callId, UUID ownerId, String password) {
+        Call call = callRepository.findById(callId)
+                .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
+        if (!ownerId.equals(call.getOwnerId())) {
+            throw new AccessDeniedException("Пароль может поставить только создатель конференции.");
+        }
+        String trimmed = password == null ? "" : password.trim();
+        if (trimmed.isEmpty()) {
+            call.setPasswordHash(null);
+        } else {
+            if (trimmed.length() > 72) {
+                throw new IllegalArgumentException("Пароль - не больше 72 символов.");
+            }
+            call.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(trimmed));
+        }
+        callRepository.save(call);
+        Activity.log("CALL_PASSWORD_CHANGED", "user", ownerId, "call", callId, "set", call.getPasswordHash() != null);
+    }
+
+    private Call requireOpenStandaloneCall(UUID callId) {
+        Call call = callRepository.findById(callId)
+                .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
+        if (call.getStatus() == CallStatus.ENDED) {
+            throw new EntityNotFoundException("Call has already ended: " + callId);
+        }
+        if (call.getChatId() != null || call.getCommunityChannelId() != null) {
+            // Звонки из чатов - только для участников чата, гостей туда не пускаем
+            throw new AccessDeniedException("Гостям доступны только конференции по ссылке.");
+        }
+        return call;
+    }
+
+    private void assertPassword(Call call, String password, String clientIp) {
+        if (call.getPasswordHash() == null) return;
+        passwordAttemptLimiter.ensureAllowed(call.getId(), clientIp);
+        if (password == null || password.isBlank()) {
+            throw new IllegalArgumentException("Для входа нужен пароль конференции.");
+        }
+        if (!new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches(password, call.getPasswordHash())) {
+            passwordAttemptLimiter.recordFailure(call.getId(), clientIp);
+            throw new IllegalArgumentException("Неверный пароль конференции.");
+        }
+    }
+
+    /** Удалить участника из конференции (только создатель). Повторный вход по той же учётной записи закрыт. */
+    @Transactional
+    public void kickParticipant(UUID callId, UUID ownerId, UUID targetId) {
+        Call call = callRepository.findById(callId)
+                .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
+        if (!ownerId.equals(call.getOwnerId())) {
+            throw new AccessDeniedException("Удалять участников может только создатель конференции.");
+        }
+        if (ownerId.equals(targetId)) {
+            throw new IllegalArgumentException("Нельзя удалить самого себя.");
+        }
+        CallParticipant target = callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, targetId)
+                .orElseThrow(() -> new EntityNotFoundException("Этого участника нет в конференции."));
+        target.setLeftAt(Instant.now());
+        target.setKicked(true);
+        callParticipantRepository.save(target);
+
+        try {
+            mediaServiceClient.kickParticipant(callId, targetId);
+        } catch (RuntimeException e) {
+            // Соединение не закрылось, но участник уже помечен удалённым и не сможет вернуться
+            org.slf4j.LoggerFactory.getLogger(CallService.class).warn("Не удалось отключить участника на медиасервере", e);
+        }
+        Activity.log("CALL_PARTICIPANT_KICKED", "user", ownerId, "call", callId, "target", targetId);
+    }
+
     @Transactional
     public CallResponse joinCall(UUID callId, UUID userId) {
+        return joinCall(callId, userId, null, null);
+    }
+
+    @Transactional
+    public CallResponse joinCall(UUID callId, UUID userId, String password, String clientIp) {
         Call call = callRepository.findById(callId)
                 .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
 
@@ -147,12 +354,23 @@ public class CallService {
 
         assertCanJoin(call, userId);
 
+        // Пароль нужен тем, кто ещё не в конференции; создатель и уже находящиеся внутри - без него
+        boolean alreadyInside = callParticipantRepository.existsByCallIdAndUserIdAndLeftAtIsNull(callId, userId);
+        boolean wasKicked = callParticipantRepository.findByCallId(callId).stream()
+                .anyMatch(p -> userId.equals(p.getUserId()) && Boolean.TRUE.equals(p.getKicked()));
+        if (wasKicked) {
+            throw new AccessDeniedException("Вы удалены из этой конференции.");
+        }
+        if (!alreadyInside && !userId.equals(call.getOwnerId())) {
+            assertPassword(call, password, clientIp);
+        }
+
         if (call.getStatus() == CallStatus.RINGING) {
             call.setStatus(CallStatus.ACTIVE);
             callRepository.save(call);
         }
 
-        if (!callParticipantRepository.existsByCallIdAndUserIdAndLeftAtIsNull(callId, userId)) {
+        if (!alreadyInside) {
             addParticipant(callId, userId);
         }
         Activity.log("CALL_JOINED", "user", userId, "call", callId);
@@ -161,6 +379,11 @@ public class CallService {
     }
 
     private void assertCanJoin(Call call, UUID userId) {
+        if (call.getCommunityChannelId() != null) {
+            var channel = communityChannels.findById(call.getCommunityChannelId())
+                    .orElseThrow(() -> new AccessDeniedException("Канал недоступен"));
+            requireCommunityMember(channel.getCommunityId(), userId);
+        }
         if (call.getChatId() != null) {
             if (!chatMemberRepository.existsByChatIdAndUserId(call.getChatId(), userId)) {
                 throw new AccessDeniedException("Not a member of this chat: " + call.getChatId());
@@ -192,6 +415,8 @@ public class CallService {
     @Transactional
     public void leaveCall(UUID callId, UUID userId) {
         Call call = getActiveOrAnyCall(callId);
+
+        if (call.getCommunityChannelId() != null) assertCanJoin(call, userId);
 
         callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, userId)
                 .ifPresent(p -> {
@@ -231,11 +456,27 @@ public class CallService {
 
         call.setStatus(CallStatus.ENDED);
         call.setEndedAt(Instant.now());
+        recordChatCallMessage(call);
         callRepository.save(call);
 
         if (call.getChatId() != null) {
             notifyChatMembers(call, CallStatus.ENDED);
         }
+    }
+
+    // В чате остаётся запись о звонке: "Звонок, 12:34" если кто-то ответил, иначе "пропущенный/отменённый"
+    private void recordChatCallMessage(Call call) {
+        if (call.getChatId() == null || call.getEndedAt() == null) return;
+        Optional<Instant> firstAnswer = callParticipantRepository.findByCallId(call.getId()).stream()
+                .filter(p -> !p.getUserId().equals(call.getOwnerId()))
+                .map(CallParticipant::getJoinedAt)
+                .min(Comparator.naturalOrder());
+        boolean answered = firstAnswer.isPresent();
+        int duration = answered
+                ? (int) Math.max(0, Duration.between(firstAnswer.get(), call.getEndedAt()).getSeconds())
+                : 0;
+        Message message = chatService.postCallMessage(call.getChatId(), call.getOwnerId(), answered, duration);
+        chatBroadcaster.messageCreated(call.getChatId(), message);
     }
 
     private void addParticipant(UUID callId, UUID userId) {

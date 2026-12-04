@@ -9,6 +9,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ChatsRepository extends JpaRepository<Chats, UUID> {
+
+    Optional<Chats> findBySavedOwnerId(UUID savedOwnerId);
+
     @Query("""
     select distinct c
     from Chats c

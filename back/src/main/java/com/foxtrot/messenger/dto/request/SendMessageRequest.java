@@ -6,4 +6,5 @@ import lombok.Data;
 public class SendMessageRequest {
     private String chatId;
     private String content;
+    private String attachmentUrl;
 }

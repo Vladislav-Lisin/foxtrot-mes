@@ -11,6 +11,8 @@ import com.foxtrot.messenger.integration.MediaServiceClient;
 import com.foxtrot.messenger.repository.CallParticipantRepository;
 import com.foxtrot.messenger.repository.CallRepository;
 import com.foxtrot.messenger.repository.ChatMemberRepository;
+import com.foxtrot.messenger.repository.CommunityChannelRepository;
+import com.foxtrot.messenger.repository.CommunityMemberRepository;
 import com.foxtrot.messenger.security.CallTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,12 @@ class CallServiceTest {
     private SimpMessagingTemplate messagingTemplate;
     @Mock
     private BlockService blockService;
+    @Mock
+    private ChatService chatService;
+    @Mock
+    private ChatBroadcaster chatBroadcaster;
+    @Mock private CommunityChannelRepository communityChannels;
+    @Mock private CommunityMemberRepository communityMembers;
 
     private CallService callService;
 
@@ -55,7 +63,7 @@ class CallServiceTest {
         callService = new CallService(
                 callRepository, callParticipantRepository, chatMemberRepository,
                 mediaServiceClient, callTokenService, messagingTemplate,
-                new CallRateLimiter(), blockService, "https://media.example.com"
+                new CallRateLimiter(), blockService, chatService, chatBroadcaster, new PasswordAttemptLimiter(), communityChannels, communityMembers, "https://media.example.com"
         );
     }
 
@@ -66,6 +74,26 @@ class CallServiceTest {
         call.setOwnerId(ownerId);
         call.setStatus(status);
         return call;
+    }
+
+    @Test
+    void nonMemberCannotJoinCommunityVoiceOrReadItsParticipantData() {
+        UUID callId = UUID.randomUUID();
+        UUID channelId = UUID.randomUUID();
+        UUID communityId = UUID.randomUUID();
+        UUID outsider = UUID.randomUUID();
+        Call call = newCall(callId, null, UUID.randomUUID(), CallStatus.ACTIVE);
+        call.setCommunityChannelId(channelId);
+        var channel = new com.foxtrot.messenger.entity.CommunityChannel();
+        channel.setCommunityId(communityId);
+        when(callRepository.findById(callId)).thenReturn(Optional.of(call));
+        when(communityChannels.findById(channelId)).thenReturn(Optional.of(channel));
+        when(communityMembers.findByCommunityIdAndUserId(communityId, outsider)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> callService.joinCall(callId, outsider)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> callService.assertCommunityCallAccess(callId, outsider)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> callService.guestJoin(callId, null, "Guest", "127.0.0.1")).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(callTokenService, mediaServiceClient);
     }
 
     @Test

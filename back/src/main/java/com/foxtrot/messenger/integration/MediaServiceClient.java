@@ -63,6 +63,15 @@ public class MediaServiceClient {
                 .toBodilessEntity();
     }
 
+    public void kickParticipant(UUID callId, UUID userId) {
+        restClient.post()
+                .uri("/rooms/{callId}/kick", callId)
+                .body(new KickRequest(userId))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    private record KickRequest(UUID userId) {}
     private record CreateRoomRequest(UUID callId) {}
     private record CreateRoomResponse(String roomId) {}
 }

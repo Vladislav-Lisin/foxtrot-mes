@@ -27,4 +27,21 @@ public class ChatMessage {
     private Instant timestamp;
 
     private MessageStatus status;
+
+    private String attachmentUrl;
+
+    private String attachmentType;
+
+    // true - сообщение удалено у всех: клиенты убирают его из переписки по id
+    private Boolean deleted;
+
+    // true - текст изменён: клиенты обновляют его по id без добавления нового сообщения
+    private Boolean edited;
+
+    // Системное сообщение ("A добавил(а) B") - клиент показывает его по центру, без пузыря
+    private String systemKind;
+
+    private Boolean callAnswered;
+
+    private Integer callDurationSec;
 }

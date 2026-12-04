@@ -31,6 +31,20 @@ public class CallParticipant {
 
     // историческая запись группы (аудио-команды) участника - НЕ источник истины для
     // живой маршрутизации звука во время звонка, та живёт в памяти media-service
+    // Имя гостя (для гостей без учётной записи); null у обычных участников
+    @Column(name = "display_name", length = 64)
+    private String displayName;
+
+    // Удалён создателем: повторно войти по той же учётной записи нельзя
+    @Column(name = "kicked")
+    private Boolean kicked;
+
+    public Boolean getKicked() { return kicked; }
+    public void setKicked(Boolean kicked) { this.kicked = kicked; }
+
+    public String getDisplayName() { return displayName; }
+    public void setDisplayName(String displayName) { this.displayName = displayName; }
+
     @Column(name = "group_tag")
     private String groupTag;
 }

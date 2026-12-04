@@ -2,6 +2,8 @@ package com.foxtrot.messenger.controllers;
 
 import com.foxtrot.messenger.dto.request.AuthRequest;
 import com.foxtrot.messenger.dto.response.AuthResponse;
+import com.foxtrot.messenger.dto.request.ConfirmRegistrationRequest;
+import com.foxtrot.messenger.logging.Activity;
 import com.foxtrot.messenger.dto.request.RegisterRequest;
 import com.foxtrot.messenger.dto.response.UserResponse;
 import com.foxtrot.messenger.entity.RefreshToken;
@@ -32,9 +34,16 @@ public class AuthController {
         this.refreshTokenService = refreshTokenService;
     }
 
-    @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+    // Регистрация в два шага: сначала код на почту, потом подтверждение кодом
+    @PostMapping("/register/start")
+    public ResponseEntity<Void> startRegistration(@Valid @RequestBody RegisterRequest request) {
+        authService.startRegistration(request);
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/register/confirm")
+    public ResponseEntity<AuthResponse> confirmRegistration(@Valid @RequestBody ConfirmRegistrationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.confirmRegistration(request));
     }
 
     @PostMapping("/authorization")
@@ -45,6 +54,13 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<UserResponse> me(@AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.ok(authService.toDto(principal.getUser()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestParam String refreshToken) {
+        refreshTokenService.revoke(refreshToken);
+        Activity.log("LOGOUT_OK");
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/refresh")

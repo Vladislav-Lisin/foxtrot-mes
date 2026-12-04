@@ -2,7 +2,10 @@ package com.foxtrot.messenger.services;
 
 import com.foxtrot.messenger.logging.Activity;
 import com.foxtrot.messenger.dto.request.AuthRequest;
+import com.foxtrot.messenger.dto.request.ConfirmRegistrationRequest;
 import com.foxtrot.messenger.dto.request.RegisterRequest;
+import com.foxtrot.messenger.entity.PendingRegistration;
+import com.foxtrot.messenger.repository.PendingRegistrationRepository;
 import com.foxtrot.messenger.dto.response.AuthResponse;
 import com.foxtrot.messenger.dto.response.UserResponse;
 import com.foxtrot.messenger.dto.mapping.UserMapper;
@@ -19,7 +22,9 @@ import com.foxtrot.messenger.security.JwtService;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Random;
 
@@ -32,17 +37,28 @@ public class AuthService implements IAuthService {
     private final UserMapper userMapper;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final PendingRegistrationRepository pendingRegistrationRepository;
+    private final EmailSender emailSender;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    private static final int CODE_TTL_MINUTES = 10;
+    private static final int RESEND_COOLDOWN_SECONDS = 60;
+    private static final int MAX_CODE_ATTEMPTS = 5;
 
     public AuthService(UserRepository userRepository,
                         UserMapper userMapper,
-                        RoleRepository roleRepository, 
+                        RoleRepository roleRepository,
                         JwtService jwtService,
-                        RefreshTokenService refreshTokenService) {
+                        RefreshTokenService refreshTokenService,
+                        PendingRegistrationRepository pendingRegistrationRepository,
+                        EmailSender emailSender) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
         this.roleRepository = roleRepository;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
+        this.pendingRegistrationRepository = pendingRegistrationRepository;
+        this.emailSender = emailSender;
     }
 
     @Override
@@ -72,14 +88,77 @@ public class AuthService implements IAuthService {
         );
     }
 
+        /**
+     * Шаг 1 регистрации: проверяем занятость, сохраняем данные как ожидающие и отправляем код на почту.
+     * Пользователь создаётся только после верного кода (см. confirmRegistration).
+     */
     @Override
-    public AuthResponse register(RegisterRequest request) {
-
+    @Transactional
+    public void startRegistration(RegisterRequest request) {
         if (userRepository.findByEmail(request.email).isPresent()) {
             throw new EntityAlreadyExistsException("Пользователь с таким email уже зарегистрирован.");
         }
-
         if (userRepository.findByUsername(request.username).isPresent()) {
+            throw new EntityAlreadyExistsException("Это имя пользователя уже занято.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        PendingRegistration pending = pendingRegistrationRepository.findByEmail(request.email)
+                .orElseGet(PendingRegistration::new);
+
+        if (pending.getLastSentAt() != null && pending.getLastSentAt().plusSeconds(RESEND_COOLDOWN_SECONDS).isAfter(now)) {
+            throw new IllegalArgumentException("Код уже отправлен. Повторно можно запросить через минуту.");
+        }
+
+        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+
+        pending.setEmail(request.email);
+        pending.setUsername(request.username);
+        pending.setPasswordHash(encoder.encode(request.password));
+        pending.setCodeHash(encoder.encode(code));
+        pending.setExpiresAt(now.plusMinutes(CODE_TTL_MINUTES));
+        pending.setAttempts(0);
+        pending.setLastSentAt(now);
+        pendingRegistrationRepository.save(pending);
+
+        // Если письмо не ушло, исключение откатит и сохранённый код - пользователь сможет попробовать снова
+        emailSender.sendRegistrationCode(request.email, code);
+        Activity.log("REGISTER_CODE_SENT", "email", request.email);
+    }
+
+    /**
+     * Шаг 2 регистрации: проверяем код и создаём пользователя.
+     * noRollbackFor - счётчик неверных попыток должен сохраняться, даже когда код не подошёл.
+     */
+    @Override
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
+    public AuthResponse confirmRegistration(ConfirmRegistrationRequest request) {
+        PendingRegistration pending = pendingRegistrationRepository.findByEmail(request.email)
+                .orElseThrow(() -> new IllegalArgumentException("Код не запрашивался или уже использован. Зарегистрируйтесь заново."));
+
+        LocalDateTime now = LocalDateTime.now();
+        if (pending.getExpiresAt().isBefore(now)) {
+            pendingRegistrationRepository.delete(pending);
+            throw new IllegalArgumentException("Срок действия кода истёк. Зарегистрируйтесь заново.");
+        }
+        if (pending.getAttempts() >= MAX_CODE_ATTEMPTS) {
+            pendingRegistrationRepository.delete(pending);
+            throw new IllegalArgumentException("Слишком много неверных попыток. Зарегистрируйтесь заново.");
+        }
+        if (!encoder.matches(request.code, pending.getCodeHash())) {
+            pending.setAttempts(pending.getAttempts() + 1);
+            pendingRegistrationRepository.save(pending);
+            Activity.log("REGISTER_CODE_WRONG", "email", request.email, "attempts", pending.getAttempts());
+            throw new IllegalArgumentException("Неверный код.");
+        }
+
+        // Между шагами кто-то мог занять username или email
+        if (userRepository.findByEmail(pending.getEmail()).isPresent()) {
+            pendingRegistrationRepository.delete(pending);
+            throw new EntityAlreadyExistsException("Пользователь с таким email уже зарегистрирован.");
+        }
+        if (userRepository.findByUsername(pending.getUsername()).isPresent()) {
+            pendingRegistrationRepository.delete(pending);
             throw new EntityAlreadyExistsException("Это имя пользователя уже занято.");
         }
 
@@ -89,26 +168,25 @@ public class AuthService implements IAuthService {
         Role userRole = roleRepository.findByName("USER")
                 .orElseThrow(() -> new IllegalStateException("Role USER not found"));
 
-        user.setUsername(request.username);
-        user.setEmail(request.email);
+        user.setUsername(pending.getUsername());
+        user.setEmail(pending.getEmail());
         user.setRole(userRole); // заготовка под роли сообществ - не участвует в правах доступа
-        user.setPlatformRole(UserRole.USER); // по умолчанию и так USER (см. поле в User), явно для наглядности
-        user.setPasswordHash(encoder.encode(request.password));
-
+        user.setPlatformRole(UserRole.USER);
+        user.setPasswordHash(pending.getPasswordHash());
         user.setTag(generateTag());
-
         user.setAvatarUrl(null);
-        user.setLastSeen(LocalDateTime.now());
-        user.setCreatedAt(LocalDateTime.now());
+        user.setLastSeen(now);
+        user.setCreatedAt(now);
 
         userRepository.save(user);
+        pendingRegistrationRepository.delete(pending);
         Activity.log("REGISTER_OK", "user", user.getId(), "username", user.getUsername());
-        String token = jwtService.generateToken(user.getEmail());
 
+        String token = jwtService.generateToken(user.getEmail());
         String refreshToken = refreshTokenService.create(user).getToken();
 
         return new AuthResponse(
-                userMapper.toDto(user), // данные пользователя
+                userMapper.toDto(user),
                 token,
                 refreshToken
         );

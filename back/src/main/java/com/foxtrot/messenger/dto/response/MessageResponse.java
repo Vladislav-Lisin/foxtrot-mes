@@ -15,4 +15,10 @@ public class MessageResponse {
     private Instant createdAt;
     private String status;
     private Boolean isDeleted;
+    private String attachmentUrl;
+    private String attachmentType;
+    private Instant editedAt;
+    private String systemKind;
+    private Boolean callAnswered;
+    private Integer callDurationSec;
 }

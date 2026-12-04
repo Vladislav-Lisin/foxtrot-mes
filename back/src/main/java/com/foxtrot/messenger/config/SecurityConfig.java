@@ -39,10 +39,12 @@ public class SecurityConfig {
                     .accessDeniedHandler(restAccessDeniedHandler)
             )
             .authorizeHttpRequests(auth -> auth
-                    .requestMatchers("/auth/register", "/auth/authorization", "/auth/refresh").permitAll()
+                    .requestMatchers("/auth/register/start", "/auth/register/confirm", "/auth/authorization", "/auth/refresh", "/auth/logout").permitAll()
                     // Загруженные картинки (фон чата) - статика, отдаётся браузеру напрямую,
                     // без JWT в заголовке (как обычный <img src>/background-image).
                     .requestMatchers("/uploads/**").permitAll()
+                    // Гости: смотреть конференцию и войти в неё без учётной записи
+                    .requestMatchers("/calls/*/info", "/calls/*/guest-join", "/calls/*/names", "/calls/*/keys").permitAll()
                     // SockJS performs HTTP requests to /ws/** before STOMP CONNECT (no Authorization header yet).
                     // Actual auth happens in WebSocketAuthInterceptor on STOMP CONNECT with Bearer token.
                     .requestMatchers("/ws", "/ws/**").permitAll()

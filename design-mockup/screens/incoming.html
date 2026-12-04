@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot — входящий звонок</title>
+<link rel="stylesheet" href="../tokens.css?v=2">
+<link rel="stylesheet" href="../mock.css?v=2">
+<style>
+  body { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ---------- Приглушённый фон панели ---------- */
+  .backdrop { height: 100vh; flex: none; display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .backdrop::after {
+    content: ""; position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(180deg, rgba(5, 8, 14, 0.55), rgba(5, 8, 14, 0.2) 40%, transparent);
+    pointer-events: none;
+  }
+  .bd-top { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .bd-top .mark {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: linear-gradient(140deg, var(--accent-strong), var(--accent-pressed));
+    display: grid; place-items: center; font-family: var(--font-brand); font-weight: 700; font-size: 15px;
+  }
+  .bd-top .name { font-family: var(--font-brand); font-weight: 700; font-size: 19px; }
+  .bd-shell { flex: 1; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+  .bd-side { width: 344px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px; }
+  .bd-dialog { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .bd-head { height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+  .bd-msgs { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 18px 22px; overflow: hidden; }
+  .bd-msgs .bubble { font-size: 13px; }
+
+  /* ---------- Баннер входящего звонка ---------- */
+  .banner-zone {
+    position: absolute; inset: 0; z-index: var(--z-banner);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 68px 16px 0; pointer-events: none;
+  }
+  .incoming {
+    pointer-events: auto;
+    width: min(440px, 100%);
+    display: flex; align-items: center; gap: 13px;
+    padding: 12px 14px;
+    border-radius: 18px;
+    border: 1px solid var(--accent-line);
+    background: rgba(20, 27, 41, 0.95);
+    box-shadow: var(--shadow-2);
+    position: relative; overflow: hidden;
+  }
+  .incoming::before {
+    content: ""; position: absolute; inset: 0; z-index: -1;
+    background: linear-gradient(100deg, rgba(91, 141, 239, 0.16), rgba(91, 141, 239, 0.04) 55%, transparent);
+  }
+  .incoming .ring {
+    position: relative; flex: none; border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--accent-line), 0 0 0 6px rgba(91, 141, 239, 0.07);
+  }
+  .incoming .ring::after {
+    content: ""; position: absolute; inset: -5px; border-radius: 50%;
+    border: 1px solid rgba(91, 141, 239, 0.35);
+    animation: ring-pulse 2.4s ease-out infinite;
+  }
+  @keyframes ring-pulse {
+    0% { opacity: .8; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.28); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .incoming .ring, .incoming .ring::after { animation: none; }
+    .incoming .ring::after { opacity: .35; }
+  }
+
+  .incoming .info { flex: 1; min-width: 0; line-height: 1.3; }
+  .incoming .kicker {
+    display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    font-size: 11.5px; font-weight: 600; color: var(--accent-strong);
+  }
+  .incoming .kicker .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-strong); }
+  .incoming .who { font-weight: 650; font-size: 14.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .incoming .sub { font-size: 12px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .incoming .acts { display: flex; gap: 7px; flex: none; }
+  .ibtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 38px; padding: 0 13px; border-radius: 12px;
+    font-size: 12.5px; font-weight: 600; cursor: pointer;
+    transition: background var(--t-fast) var(--ease), transform 60ms var(--ease);
+  }
+  .ibtn:active { transform: translateY(1px); }
+  .ibtn--accept { background: var(--ok); color: #08130d; }
+  .ibtn--accept:hover { background: #5fc496; }
+  .ibtn--hide { background: rgba(148, 166, 198, 0.12); border: 1px solid var(--line-strong); color: var(--text-1); }
+  .ibtn--hide:hover { background: rgba(148, 166, 198, 0.18); }
+  .ibtn[disabled] { opacity: .6; cursor: default; }
+
+  /* ---------- Варианты под сценой ---------- */
+  .variants-wrap { padding: 20px; border-top: 1px solid var(--line); }
+  .variants-wrap > h2 { margin: 0 0 12px; font-family: var(--font-brand); font-size: 22px; font-weight: 700; }
+  .variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .var > h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+  .var .mini-zone {
+    min-height: 132px; padding: 18px; border-radius: var(--r-lg);
+    border: 1px solid var(--line); background: rgba(12, 16, 24, 0.55);
+    display: flex; align-items: center; justify-content: center;
+    background-image: radial-gradient(420px 200px at 50% 0%, rgba(91, 141, 239, 0.06), transparent 70%);
+  }
+  .var .incoming { width: 100%; }
+
+  .lucide { width: 17px; height: 17px; }
+  .ibtn .lucide { width: 16px; height: 16px; }
+</style>
+</head>
+<body class="app-bg">
+
+<div class="backdrop">
+  <header class="bd-top glass glass--nav">
+    <span class="mark">F</span><span class="name">Foxtrot</span>
+    <span class="chip" style="margin-left:8px"><span class="dot" style="--_dot: var(--ok)"></span>На связи</span>
+    <span style="flex:1"></span>
+    <span class="avatar avatar--a" style="--_size:30px">ВЛ</span>
+  </header>
+
+  <div class="bd-shell">
+    <aside class="bd-side panel">
+      <div class="input-wrap" style="margin-bottom:6px"><i data-lucide="search"></i><input class="input" style="height:32px" placeholder="Поиск" aria-label="Поиск"></div>
+      <div class="chat-item" style="cursor:default"><span class="avatar avatar--c" style="--_size:40px">АС<span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Алина Соколова</span><span class="time">14:18</span></span><span class="row2"><span class="preview">Позвони, когда освободишься</span></span></span></div>
+      <div class="chat-item" style="cursor:default"><span class="avatar avatar--b" style="--_size:40px">МК<span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Марина Ковалёва</span><span class="time">14:32</span></span><span class="row2"><span class="preview">Посмотри, что пришло от заказчика…</span><span class="badge">3</span></span></span></div>
+      <div class="chat-item" style="cursor:default"><span class="avatar avatar--group" style="--_size:40px"><i data-lucide="users" style="width:17px;height:17px"></i></span><span class="body"><span class="row1"><span class="name">Команда Foxtrot</span><span class="time">13:57</span></span><span class="row2"><span class="preview">Денис: релиз переносим на четверг</span></span></span></div>
+    </aside>
+    <section class="bd-dialog panel">
+      <div class="bd-head"><span class="avatar avatar--c" style="--_size:38px">АС<span class="presence"></span></span><div><div style="font-weight:650;font-size:14px">Алина Соколова</div><div style="font-size:12px;color:var(--text-2)">в сети</div></div></div>
+      <div class="bd-msgs">
+        <div class="msg-row"><div class="bubble bubble--theirs">Привет! Есть минутка созвониться? Нужно обсудить правки по макету.</div></div>
+        <div class="msg-row mine"><div class="bubble bubble--mine">Да, сейчас наберу.</div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Входящий звонок -->
+  <div class="banner-zone">
+    <div class="incoming glass glass--elevated" role="dialog" aria-label="Входящий звонок от Алины Соколовой">
+      <span class="ring"><span class="avatar avatar--c" style="--_size:42px">АС</span></span>
+      <div class="info">
+        <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+        <div class="who">Алина Соколова</div>
+        <div class="sub">Личный звонок</div>
+      </div>
+      <div class="acts">
+        <button class="ibtn ibtn--accept" aria-label="Принять звонок"><i data-lucide="phone"></i>Принять</button>
+        <button class="ibtn ibtn--hide" aria-label="Скрыть уведомление о звонке"><i data-lucide="phone-off"></i>Скрыть</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="variants-wrap">
+  <h2>Варианты состояния</h2>
+  <div class="variants">
+
+    <div class="var">
+      <h3>Принятие звонка</h3>
+      <div class="mini-zone">
+        <div class="incoming glass glass--elevated">
+          <span class="avatar avatar--c" style="--_size:42px">АС</span>
+          <div class="info">
+            <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+            <div class="who">Алина Соколова</div>
+            <div class="sub">Подключаемся…</div>
+          </div>
+          <div class="acts">
+            <button class="ibtn ibtn--accept" disabled aria-label="Подключение к звонку"><span class="spinner" style="width:15px;height:15px;border-width:2px;border-top-color:#08130d"></span>Принять</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="var">
+      <h3>Групповой звонок</h3>
+      <div class="mini-zone">
+        <div class="incoming glass glass--elevated">
+          <span class="avatar avatar--group" style="--_size:42px"><i data-lucide="users" style="width:19px;height:19px"></i></span>
+          <div class="info">
+            <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+            <div class="who">Команда Foxtrot</div>
+            <div class="sub">Конференция · 4 участника</div>
+          </div>
+          <div class="acts">
+            <button class="ibtn ibtn--accept" aria-label="Принять звонок"><i data-lucide="phone"></i>Принять</button>
+            <button class="ibtn ibtn--hide" aria-label="Скрыть уведомление о звонке"><i data-lucide="phone-off"></i>Скрыть</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="var">
+      <h3>Ошибка подключения</h3>
+      <div class="mini-zone" style="display:flex;flex-direction:column;gap:10px;align-items:stretch;justify-content:center">
+        <div class="incoming glass glass--elevated" style="border-color:var(--line-strong)">
+          <span class="avatar avatar--c" style="--_size:42px">АС</span>
+          <div class="info">
+            <div class="kicker" style="color:#eda6a6"><span class="dot" style="background:var(--err)"></span>Не удалось подключиться</div>
+            <div class="who">Алина Соколова</div>
+            <div class="sub">Звонок уже завершён</div>
+          </div>
+          <div class="acts">
+            <button class="ibtn ibtn--hide" aria-label="Закрыть уведомление"><i data-lucide="x"></i>Закрыть</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

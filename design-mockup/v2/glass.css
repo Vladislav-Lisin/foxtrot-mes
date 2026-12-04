@@ -1,0 +1,166 @@
+/* Полупрозрачные поверхности поверх выбранных обоев. */
+:root {
+  --glass-panel: rgba(255, 255, 255, .88);
+  --glass-raised: rgba(255, 255, 255, .82);
+  --glass-message: rgba(255, 255, 255, .88);
+  --glass-out: rgba(236, 235, 255, .90);
+  --glass-edge: rgba(255, 255, 255, .7);
+  --glass-shadow: 0 12px 36px rgba(32, 41, 66, .15), inset 0 1px rgba(255, 255, 255, .7);
+}
+.dark {
+  --glass-panel: rgba(29, 34, 45, .79);
+  --glass-raised: rgba(37, 43, 56, .83);
+  --glass-message: rgba(31, 36, 47, .91);
+  --glass-out: rgba(47, 42, 68, .93);
+  --glass-edge: rgba(255, 255, 255, .13);
+  --glass-shadow: 0 12px 36px rgba(0, 0, 0, .3), inset 0 1px rgba(255, 255, 255, .1);
+}
+
+/* Крупные поверхности получают размытие один раз, вложенные контролы — только оттенок. */
+.app-wall .sidebar,
+.app-wall .dlg-head,
+.app-wall .composer textarea,
+.app-wall .composer .icon-btn,
+.app-wall .profile-card,
+.app-wall .chat-menu,
+.app-wall .emoji-pop,
+.phone .m-top,
+.phone .m-head,
+.phone .drawer .sheet,
+.phone .m-composer .fake,
+.phone .m-composer .icon-btn,
+.phone .emoji-pop,
+.settings-scene .modal > .box,
+.settings-scene .wp-preview-head,
+body[data-theme="call"] .call-head,
+body[data-theme="call"] .dock {
+  background: var(--glass-panel);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+}
+.app-wall .sidebar { border-radius: 24px; }
+.app-wall .dlg-head { border-radius: 16px; }
+.app-wall .sidebar .input,
+.app-wall .sidebar .seg { background: var(--glass-raised); border-color: var(--glass-edge); }
+.app-wall .account { border-color: var(--glass-edge); }
+.app-wall .composer textarea,
+.phone .m-composer .fake { background: var(--glass-raised); }
+.app-wall .bubble,
+.phone .bubble,
+.settings-scene .wp-preview .bubble {
+  background: var(--glass-message);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .25), 0 3px 12px rgba(20, 25, 40, .08);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  backdrop-filter: blur(16px) saturate(130%);
+}
+.app-wall .bubble--mine,
+.phone .bubble--mine,
+.settings-scene .wp-preview .bubble--mine { background: var(--glass-out); }
+.dark .bubble--mine .meta { color: var(--ink-2); }
+.app-wall .profile-scrim { backdrop-filter: none; }
+.app-wall .profile-action { background: var(--profile-tile-bg); }
+html:not(.dark) .settings-scene .wp-preview-head { box-shadow: none; }
+
+/* На светлом стекле сохраняем светлую подложку даже над тёмными обоями. */
+html:not(.dark) .app-wall .sidebar,
+html:not(.dark) .app-wall .dlg-head,
+html:not(.dark) .app-wall .profile-card {
+  background: linear-gradient(150deg, rgba(255, 255, 255, .91), rgba(250, 251, 255, .86));
+  border-color: rgba(43, 48, 60, .12);
+  box-shadow: none;
+}
+html:not(.dark) .app-wall .composer textarea,
+html:not(.dark) .app-wall .composer .icon-btn,
+html:not(.dark) .app-wall .bubble,
+html:not(.dark) .phone .bubble,
+html:not(.dark) .settings-scene .wp-preview .bubble { box-shadow: none; }
+html:not(.dark) .app-wall .avatar .presence { border-color: transparent; }
+
+/* Более комфортный масштаб основного интерфейса без изменения его структуры. */
+.app-wall .sidebar { width: 370px; max-width: 35vw; }
+.app-wall .sidebar .search { padding: 12px 12px 8px; }
+.app-wall .sidebar .filters { padding: 0 12px 9px; }
+.app-wall .sidebar .input { height: 42px; font-size: 15px; border-radius: 999px; }
+.app-wall .sidebar .seg { border-radius: 999px; }
+.app-wall .sidebar .seg button { height: 32px; font-size: 13.5px; border-radius: 999px; }
+.app-wall .chat-list { gap: 2px; padding: 0 7px 7px; }
+.app-wall .chat-item { min-height: 70px; gap: 12px; padding: 9px 10px; border-radius: 12px; }
+.app-wall .chat-item > .avatar { width: 50px; height: 50px; font-size: 17px; }
+.app-wall .sidebar .chat-item .presence:not(.presence--off) { background: var(--accent); }
+.app-wall .chat-item .name { font-size: 16px; font-weight: 600; }
+.app-wall .chat-item .preview { font-size: 15px; }
+.app-wall .chat-item .time { font-size: 12px; }
+.app-wall .chat-item .row2 { margin-top: 3px; }
+.app-wall .account { min-height: 72px; gap: 11px; padding: 11px 8px; }
+.app-wall .account > .avatar { width: 46px; height: 46px; }
+.app-wall .account .who .n { font-size: 15px; }
+.app-wall .account .who .t { font-size: 13px; }
+.app-wall .account .icon-btn { width: 38px; height: 38px; }
+.app-wall .account .icon-btn svg { width: 18px; height: 18px; }
+.app-wall .dlg-head { min-height: 64px; padding: 8px 12px 8px 16px; }
+.app-wall .dlg-head > .avatar { width: 44px; height: 44px; }
+.app-wall .dlg-head { gap: 16px; }
+.app-wall .dlg-head .who .s .online { color: var(--accent); }
+.settings-scene .wp-preview-head .s { color: var(--accent); }
+.accent-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.accent-option { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 999px; color: var(--ink-1); cursor: pointer; font-size: 12.5px; }
+.accent-option[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.accent-swatch { width: 18px; height: 18px; border-radius: 50%; background: var(--swatch); }
+.app-wall .dlg-head .who .n { font-size: 15.5px; }
+.app-wall .dlg-head .who .s { font-size: 13px; }
+.app-wall .bubble { font-size: 15px; line-height: 1.5; font-weight: 500; padding: 9px 13px 8px; }
+.phone .bubble, .settings-scene .wp-preview .bubble { font-weight: 500; }
+.app-wall .bubble .meta { font-size: 11.5px; }
+.photo-message { position: relative; width: min(460px, 74%); max-width: 100%; }
+.photo-message .attach-img { display: block; max-width: 100%; border: 0; border-radius: 14px; overflow: hidden; }
+.photo-message .attach-img img { display: block; width: 100%; height: auto; }
+.photo-message .attach-video { width: 100%; border-radius: 14px; }
+.photo-message .attach-video img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.photo-message .photo-meta {
+  position: absolute; right: 8px; bottom: 8px; padding: 3px 7px;
+  border-radius: 999px; background: rgba(14, 17, 24, .68);
+  color: #fff; font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums;
+}
+.photo-message .photo-meta .ticks { color: inherit; vertical-align: middle; }
+.photo-message .photo-meta .ticks svg { width: 13px; height: 13px; }
+.app-wall .call-msg { width: 225px; max-width: 100%; min-height: 62px; padding: 11px 14px; }
+.app-wall .call-msg .ic { width: 40px; height: 40px; }
+.app-wall .call-msg .t1 { font-size: 14px; }
+.app-wall .call-msg .t2 { font-size: 12.5px; }
+.app-wall .composer textarea { min-height: 44px; font-size: 15px; }
+.app-wall .composer .icon-btn, .app-wall .composer .send-btn { width: 44px; height: 44px; }
+@media (min-width: 1400px) {
+  .app-wall .msg-row.mine { justify-content: flex-start; }
+  .app-wall .msg-row.mine .bubble--mine { border-bottom-left-radius: 4px; border-bottom-right-radius: 12px; }
+}
+@media (max-width: 700px) {
+  .app-wall .sidebar { width: 42%; max-width: none; }
+  .app-wall .chat-item > .avatar { width: 42px; height: 42px; }
+}
+
+/* В конференции фон остаётся общим с чатом; видео остаётся непрозрачным. */
+body[data-theme="call"] {
+  background-image: var(--wallpaper, url("assets/wallpaper-light.jpg"));
+  background-size: cover;
+  background-position: center;
+}
+body[data-theme="call"] .stage {
+  background: linear-gradient(180deg, var(--room-soft), transparent 200px);
+}
+body[data-theme="call"] .call-head { border-radius: 0 0 16px 16px; }
+body[data-theme="call"] .dock { border-radius: 16px; }
+.phone .m-call, .phone .m-stage { background: transparent; }
+.phone .m-call-head, .phone .m-dock {
+  background: var(--glass-panel);
+  border-color: var(--glass-edge);
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+}
+
+/* Если размытие не поддерживается, непрозрачная подложка сохраняет читаемость. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-panel: #f4f5f7; --glass-raised: #fff; --glass-message: #fff; --glass-out: #ecebff; }
+  .dark { --glass-panel: #21252b; --glass-raised: #2a2f36; --glass-message: #21252b; --glass-out: #2b2740; }
+}

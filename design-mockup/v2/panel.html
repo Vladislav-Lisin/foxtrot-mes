@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — панель</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  .app-wall {
+    background-image: var(--wallpaper, url("assets/wallpaper-light.jpg"));
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+  }
+  .app-wall .topbar { background: rgba(244, 245, 247, 0.78); }
+  .dark .app-wall .topbar { background: rgba(26, 29, 34, 0.56); }
+  .topbar { justify-content: center; }
+  .topbar .brand img { width: 32px; height: 32px; }
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  .shell { flex: 1; display: flex; gap: 10px; padding: 10px; min-height: 0; }
+  .sidebar {
+    width: 336px; flex: none; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--paper-1); border: 1px solid var(--rule);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-float);
+  }
+  .sidebar .search { padding: 10px 10px 6px; }
+  .sidebar .filters { padding: 0 10px 8px; }
+  .chat-list { flex: 1; overflow-y: auto; padding: 0 6px 6px; display: flex; flex-direction: column; gap: 1px; }
+  .dialog {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    background: transparent;
+  }
+  .dlg-head {
+    background: var(--paper-1);
+    border-bottom: 0;
+    border-radius: var(--r-lg);
+  }
+  .chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .msgs { gap: 2px; background: transparent; }
+  .composer { background: transparent; border-top: 0; padding: 6px 12px 12px; }
+  .composer .row { align-items: center; }
+  .composer textarea { border-radius: 999px; background: var(--paper-3); }
+  .composer .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: var(--paper-3); border: 1px solid var(--rule);
+  }
+  .composer .send-btn { border-radius: 50%; }
+  .unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .muted-icon { color: var(--ink-3); }
+  .attach-wrap { padding: 4px; }
+</style>
+  <link rel="stylesheet" href="glass.css?v=12">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app app-wall">
+
+
+
+<div class="shell">
+
+  <aside class="sidebar" aria-label="Список чатов">
+    <div class="search">
+      <div class="input-wrap">
+        <i data-lucide="search"></i>
+        <input class="input" type="search" placeholder="Поиск или @тег" aria-label="Поиск по чатам или @тег">
+      </div>
+    </div>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Фильтр чатов">
+        <button aria-pressed="true">Все</button>
+        <button aria-pressed="false">Личные</button>
+        <button aria-pressed="false">Сервера</button>
+      </div>
+    </div>
+
+    <div class="chat-list" role="listbox" aria-label="Чаты">
+
+      <button class="chat-item unread" role="option" aria-selected="false">
+        <span class="avatar" style="--size:44px"><img src="assets/avatar-marina.jpg" alt=""><span class="presence"></span></span>
+        <span class="body">
+          <span class="row1"><span class="name">Марина Ковалёва</span><span class="time">14:32</span></span>
+          <span class="row2">
+            <span class="preview">Посмотри, что пришло от заказчика…</span>
+            <i data-lucide="pin" class="pin-ic" aria-label="Закреплён"></i>
+            <span class="badge">3</span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item active" role="option" aria-selected="true">
+        <span class="avatar" style="--size:44px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span>
+        <span class="body">
+          <span class="row1"><span class="name">Алина Соколова</span><span class="time">14:18</span></span>
+          <span class="row2"><span class="preview"><span class="status-txt">на созвоне, отвечу позже</span></span></span>
+        </span>
+      </button>
+
+      <button class="chat-item unread" role="option" aria-selected="false">
+        <span class="avatar avatar--sage" style="--size:44px">КФ</span>
+        <span class="body">
+          <span class="row1">
+            <span class="name"><i data-lucide="users" class="pin-ic" style="margin-right:3px"></i>Команда Foxtrot</span>
+            <span class="time">13:57</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="from">Денис:</span> релиз переносим на четверг</span>
+            <span class="badge">12</span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--accent" style="--size:44px"><i data-lucide="bookmark" style="width:17px;height:17px"></i></span>
+        <span class="body">
+          <span class="row1"><span class="name">Избранное</span><span class="time">12:40</span></span>
+          <span class="row2">
+            <span class="preview">Ссылка на макет: fox-trot.space…</span>
+            <span class="ticks read"><i data-lucide="check-check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar" style="--size:44px"><img src="assets/avatar-georgy.jpg" alt=""><span class="presence presence--off"></span></span>
+        <span class="body">
+          <span class="row1"><span class="name">Георгий Тарасов</span><span class="time">11:02</span></span>
+          <span class="row2">
+            <span class="preview"><span class="from">Вы:</span> договорились, жду документы</span>
+            <span class="ticks read"><i data-lucide="check-check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar" style="--size:44px"><img src="assets/avatar-olga.jpg" alt=""><span class="presence presence--off"></span></span>
+        <span class="body">
+          <span class="row1"><span class="name">Ольга Романцева</span><span class="time">вчера</span></span>
+          <span class="row2">
+            <span class="preview"><span class="from">Вы:</span> Отчёт.xlsx</span>
+            <span class="ticks"><i data-lucide="check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--moss" style="--size:44px">ПК</span>
+        <span class="body">
+          <span class="row1">
+            <span class="name"><i data-lucide="users" class="pin-ic" style="margin-right:3px"></i>Поход в Карелию</span>
+            <span class="time">вчера</span>
+          </span>
+          <span class="row2"><span class="preview"><span class="from">Тимур:</span> я за палатками</span></span>
+        </span>
+      </button>
+
+    </div>
+
+    <div class="account">
+      <span class="avatar" style="--size:38px"><img src="assets/avatar-vlad.jpg" alt=""></span>
+      <span class="who">
+        <div class="n">Владислав</div>
+        <div class="t">@vladislav</div>
+      </span>
+      <button class="icon-btn" data-tip="Начать конференцию" aria-label="Начать конференцию"><i data-lucide="video"></i></button>
+      <button class="icon-btn" data-tip="Создать группу" aria-label="Создать группу"><i data-lucide="users-round"></i></button>
+      <button class="icon-btn" data-tip="Настройки" aria-label="Настройки"><i data-lucide="settings"></i></button>
+    </div>
+  </aside>
+
+  <section class="dialog" aria-label="Диалог">
+    <div class="dlg-head">
+      <span class="avatar" style="--size:38px" role="button" tabindex="0" data-profile-trigger aria-label="Открыть профиль Алины"><img src="assets/avatar-alina.jpg" alt=""></span>
+      <div class="who" data-profile-trigger role="button" tabindex="0" aria-label="Открыть профиль Алины">
+        <div class="n">Алина Соколова</div>
+        <div class="s"><span class="online">в сети</span><span class="status-txt">· на созвоне, отвечу позже</span></div>
+      </div>
+      <button class="icon-btn" data-tip="Позвонить" aria-label="Позвонить"><i data-lucide="phone"></i></button>
+      <button class="icon-btn" data-tip="Поиск по сообщениям" aria-label="Поиск по сообщениям"><i data-lucide="search"></i></button>
+      <button class="icon-btn" id="chatMenuBtn" data-tip="Меню чата" aria-label="Меню чата"><i data-lucide="ellipsis-vertical"></i></button>
+    </div>
+
+    <div class="chat-body">
+    <div class="msgs" id="msgs">
+      <div class="date-label"><span>Вчера</span></div>
+
+      <div class="msg-row">
+        <div class="bubble bubble--theirs">
+          Договорились, до завтра 👋
+          <span class="meta">18:40</span>
+        </div>
+      </div>
+
+      <div class="msg-row mine">
+        <div class="bubble bubble--mine">
+          До связи 🤝
+          <span class="meta">18:41 <span class="ticks read"><i data-lucide="check-check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="date-label"><span>Сегодня</span></div>
+
+      <div class="msg-row gap">
+        <div class="bubble bubble--theirs">
+          Привет! Смотри, заказчик прислал правки по макету. Главное — хотят спокойнее цвета и больше воздуха между блоками.
+          <span class="meta">14:02</span>
+        </div>
+      </div>
+
+      <div class="msg-row mine">
+        <div class="bubble bubble--mine">
+          Принял. Я как раз собрал новую палитру — скину превью вечером.
+          <span class="meta">14:05 <span class="ticks read"><i data-lucide="check-check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="photo-message">
+          <a class="attach-img" href="#" onclick="return false" aria-label="Открыть изображение mockup-v3.png">
+            <img src="assets/screen-share.png" alt="Превью макета интерфейса">
+          </a>
+          <span class="photo-meta">14:09</span>
+        </div>
+      </div>
+
+      <div class="msg-row">
+        <div class="bubble bubble--theirs">
+          Вот сам файл с правками, который они прислали в пятницу, — я перечитал, там ничего критичного.
+          <span class="meta">14:09</span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="call-msg">
+          <span class="ic ic--ok"><i data-lucide="phone-incoming" style="width:16px;height:16px"></i></span>
+          <span>
+            <div class="t1">Звонок · 12:47</div>
+            <div class="t2">состоялся</div>
+          </span>
+        </div>
+      </div>
+
+      <div class="msg-row mine gap">
+        <div class="photo-message">
+          <div class="attach-video">
+            <img src="assets/video-call.png" alt="Запись созвона команды">
+            <button class="play" aria-label="Воспроизвести видео"><i data-lucide="play" style="width:18px;height:18px;margin-left:2px"></i></button>
+          </div>
+          <span class="photo-meta">14:15 <span class="ticks"><i data-lucide="check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="bubble bubble--theirs">
+          Длинное сообщение для проверки переносов: заказчик просит, чтобы интерфейс «ощущался как зрелый приватный мессенджер, а не как шаблонный лендинг», и чтобы все состояния — загрузка, пустоты, ошибки — были честными и понятными, без визуальных скачков.
+          <span class="meta">14:18</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="row">
+        <button class="icon-btn" data-tip="Прикрепить фото или видео" aria-label="Прикрепить фото или видео"><i data-lucide="paperclip"></i></button>
+        <textarea id="composerInput" rows="1" placeholder="Сообщение" aria-label="Текст сообщения"></textarea>
+        <button class="icon-btn" id="emojiBtn" data-tip="Эмодзи" aria-label="Эмодзи" aria-expanded="false"><i data-lucide="smile"></i></button>
+        <button class="send-btn" aria-label="Отправить сообщение"><i data-lucide="send-horizontal" style="width:17px;height:17px"></i></button>
+      </div>
+
+      <div class="emoji-pop" id="emojiPop" hidden>
+        <div class="emoji-head" role="tablist" aria-label="Категории эмодзи">
+          <button type="button" data-cat="recent" aria-selected="true">Недавние</button>
+          <button type="button" data-cat="smileys" aria-selected="false">Смайлы</button>
+          <button type="button" data-cat="gestures" aria-selected="false">Жесты</button>
+          <button type="button" data-cat="objects" aria-selected="false">Объекты</button>
+        </div>
+        <div class="emoji-grid" id="emojiGrid" role="listbox" aria-label="Эмодзи"></div>
+      </div>
+    </div>
+    </div>
+  </section>
+</div>
+
+<div class="profile-modal" id="profileModal" hidden>
+  <div class="profile-scrim" data-close-profile></div>
+  <div class="profile-card" role="dialog" aria-modal="true" aria-label="Профиль Алины Соколовой">
+    <button class="icon-btn profile-close" data-close-profile aria-label="Закрыть профиль"><i data-lucide="x"></i></button>
+    <div class="profile-scroll">
+      <div class="profile-head">
+        <span class="avatar profile-avatar" id="profileAvatar" role="button" tabindex="0" aria-label="Открыть фото профиля">
+          <img src="assets/avatar-alina.jpg" alt="Алина Соколова">
+        </span>
+        <div class="profile-name">Алина Соколова<span class="profile-star" aria-label="Премиум">★</span></div>
+        <div class="profile-seen">была в сети сегодня в 13:55</div>
+        <div class="profile-actions">
+          <button class="profile-action" type="button" id="profileMessage"><i data-lucide="message-square"></i><span>Написать</span></button>
+          <button class="profile-action" type="button" id="profileMute" aria-pressed="false"><i data-lucide="bell"></i><span>Без звука</span></button>
+          <button class="profile-action" type="button"><i data-lucide="phone"></i><span>Позвонить</span></button>
+          <button class="profile-action" type="button" id="profileMoreBtn" aria-haspopup="menu" aria-expanded="false"><i data-lucide="more-horizontal"></i><span>Ещё</span></button>
+          <div class="profile-more" id="profileMore" role="menu" hidden>
+            <button type="button" role="menuitem"><i data-lucide="pin"></i>Закрепить чат</button>
+            <button type="button" role="menuitem"><i data-lucide="search"></i>Искать в чате</button>
+            <button type="button" role="menuitem" class="danger"><i data-lucide="ban"></i>Заблокировать</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-info">
+        <div class="info-row">
+          <div class="info-main">
+            <div class="info-value">+7 904 024 20 19</div>
+            <div class="info-label">Мобильный</div>
+          </div>
+        </div>
+        <div class="info-row">
+          <div class="info-main">
+            <div class="info-value bio">Дизайн и интерфейсы. Люблю спокойные цвета, аккуратную типографику и понятные состояния.</div>
+            <div class="info-label">О себе</div>
+          </div>
+        </div>
+        <div class="info-row">
+          <div class="info-main">
+            <div class="info-value">@alina</div>
+            <div class="info-label">Имя пользователя</div>
+          </div>
+          <button class="profile-qr" type="button" aria-label="Показать QR-код"><i data-lucide="qr-code"></i></button>
+        </div>
+        <div class="info-row">
+          <div class="info-main">
+            <div class="info-value">18 сентября</div>
+            <div class="info-label">Дата рождения</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="media-tabs" role="tablist" aria-label="Медиа чата">
+        <button type="button" role="tab" aria-selected="true" data-pane="photos">Фото</button>
+        <button type="button" role="tab" aria-selected="false" data-pane="videos">Видео</button>
+        <button type="button" role="tab" aria-selected="false" data-pane="links">Ссылки</button>
+      </div>
+
+      <div class="media-pane on" data-pane-body="photos">
+        <div class="media-grid">
+          <button class="media-tile" type="button" aria-label="Фото команды"><img src="assets/photo-team.png" alt="Фото команды"></button>
+          <button class="media-tile" type="button" aria-label="Скриншот макета"><img src="assets/screen-share.png" alt="Скриншот макета"></button>
+          <button class="media-tile" type="button" aria-label="Кадр созвона"><img src="assets/video-call.png" alt="Кадр созвона"><span class="badge">Видео</span></button>
+        </div>
+      </div>
+
+      <div class="media-pane" data-pane-body="videos">
+        <div class="media-grid" style="grid-template-columns:repeat(2,1fr)">
+          <button class="media-tile" type="button" style="aspect-ratio:16/10" aria-label="Запись созвона"><img src="assets/video-call.png" alt="Запись созвона"><span class="badge">02:14</span></button>
+          <button class="media-tile" type="button" style="aspect-ratio:16/10" aria-label="Демонстрация экрана"><img src="assets/screen-share.png" alt="Демонстрация экрана"><span class="badge">00:48</span></button>
+        </div>
+      </div>
+
+      <div class="media-pane" data-pane-body="links">
+        <ul class="link-list">
+          <li class="link-item">
+            <a href="#" onclick="return false">fox-trot.space/mockup/panel</a>
+            <div class="meta"><b>Макет панели Foxtrot</b><span>14:18</span></div>
+          </li>
+          <li class="link-item">
+            <a href="#" onclick="return false">docs.google.com/document/d/1Foxtrot</a>
+            <div class="meta"><b>Правки заказчика</b><span>14:09</span></div>
+          </li>
+          <li class="link-item">
+            <a href="#" onclick="return false">fox-trot.space/call/team</a>
+            <div class="meta"><b>Запись созвона</b><span>12:47</span></div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="avatar-zoom" id="avatarZoom" hidden>
+  <img src="assets/avatar-alina.jpg" alt="Алина Соколова">
+</div>
+
+<div class="chat-menu" id="chatMenu" hidden>
+  <button type="button" data-action="pin"><i data-lucide="pin"></i>Закрепить чат</button>
+  <button type="button" data-action="search"><i data-lucide="search"></i>Поиск по сообщениям</button>
+  <div class="sep"></div>
+  <button type="button" data-action="profile"><i data-lucide="user-round"></i>Профиль</button>
+  <button type="button" data-action="wallpaper"><i data-lucide="image"></i>Сменить фон чата</button>
+  <button type="button" data-action="reset-wallpaper"><i data-lucide="rotate-ccw"></i>Сбросить фон чата</button>
+  <div class="sep"></div>
+  <button type="button" class="danger" data-action="block"><i data-lucide="ban"></i>Заблокировать</button>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons();
+
+  const msgs = document.getElementById('msgs');
+  const filters = document.querySelectorAll('.sidebar .seg button');
+  const initialFilter = new URLSearchParams(location.search).get('filter');
+  const applyChatFilter = index => {
+    filters.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    document.querySelectorAll('.chat-list .chat-item').forEach(item => {
+      item.hidden = index === 1 && Boolean(item.querySelector('[data-lucide="users"], .lucide-users'));
+      item.style.display = item.hidden ? 'none' : '';
+    });
+  };
+  if (initialFilter === 'personal') applyChatFilter(1);
+  filters.forEach((button, index) => button.addEventListener('click', () => {
+    if (index === 2) {
+      const url = new URL('server.html', location.href);
+      url.searchParams.set('view', 'servers');
+      const theme = new URLSearchParams(location.search).get('theme');
+      if (theme) url.searchParams.set('theme', theme);
+      location.href = url.href;
+    } else {
+      applyChatFilter(index);
+    }
+  }));
+  msgs.scrollTop = msgs.scrollHeight;
+
+  const profileModal = document.getElementById('profileModal');
+  const avatarZoom = document.getElementById('avatarZoom');
+  const chatMenu = document.getElementById('chatMenu');
+  const chatMenuBtn = document.getElementById('chatMenuBtn');
+  const emojiPop = document.getElementById('emojiPop');
+  const emojiBtn = document.getElementById('emojiBtn');
+  const emojiGrid = document.getElementById('emojiGrid');
+  const input = document.getElementById('composerInput');
+  const profileMute = document.getElementById('profileMute');
+  const profileMore = document.getElementById('profileMore');
+  const profileMoreBtn = document.getElementById('profileMoreBtn');
+
+  function openProfile() { profileModal.hidden = false; }
+  function closeProfile() {
+    profileModal.hidden = true;
+    profileMore.hidden = true;
+    profileMoreBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  profileMute.addEventListener('click', () => {
+    const on = profileMute.getAttribute('aria-pressed') !== 'true';
+    profileMute.setAttribute('aria-pressed', String(on));
+    profileMute.innerHTML = '<i data-lucide="' + (on ? 'bell-off' : 'bell') + '"></i><span>' + (on ? 'Со звуком' : 'Без звука') + '</span>';
+    lucide.createIcons();
+  });
+
+  profileMoreBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = profileMore.hidden;
+    profileMore.hidden = !open;
+    profileMoreBtn.setAttribute('aria-expanded', String(open));
+  });
+  profileMore.addEventListener('click', e => {
+    if (e.target.closest('button')) {
+      profileMore.hidden = true;
+      profileMoreBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  document.getElementById('profileMessage').addEventListener('click', () => {
+    closeProfile();
+    input.focus();
+  });
+
+  document.querySelectorAll('[data-profile-trigger]').forEach(el => {
+    el.addEventListener('click', openProfile);
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(); }
+    });
+  });
+  document.querySelectorAll('[data-close-profile]').forEach(el => el.addEventListener('click', closeProfile));
+
+  const profileAvatar = document.getElementById('profileAvatar');
+  profileAvatar.addEventListener('click', () => { avatarZoom.hidden = false; });
+  profileAvatar.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); avatarZoom.hidden = false; }
+  });
+  avatarZoom.addEventListener('click', () => { avatarZoom.hidden = true; });
+
+  function openMenu() {
+    const r = chatMenuBtn.getBoundingClientRect();
+    chatMenu.hidden = false;
+    const w = chatMenu.offsetWidth;
+    const h = chatMenu.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    chatMenu.style.left = left + 'px';
+    chatMenu.style.top = top + 'px';
+  }
+  function closeMenu() { chatMenu.hidden = true; }
+
+  chatMenuBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (chatMenu.hidden) openMenu(); else closeMenu();
+  });
+  chatMenu.addEventListener('click', e => {
+    const b = e.target.closest('button[data-action]');
+    if (!b) return;
+    closeMenu();
+    if (b.dataset.action === 'profile') openProfile();
+  });
+
+  function closeEmoji() {
+    emojiPop.hidden = true;
+    emojiBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  document.addEventListener('click', e => {
+    if (!chatMenu.hidden && !chatMenu.contains(e.target) && !chatMenuBtn.contains(e.target)) closeMenu();
+    if (!emojiPop.hidden && !emojiPop.contains(e.target) && !emojiBtn.contains(e.target)) closeEmoji();
+    if (!profileMore.hidden && !profileMore.contains(e.target) && !profileMoreBtn.contains(e.target)) {
+      profileMore.hidden = true;
+      profileMoreBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeProfile();
+      closeMenu();
+      closeEmoji();
+      avatarZoom.hidden = true;
+    }
+  });
+
+  document.querySelectorAll('.media-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.media-tabs button').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+      document.querySelectorAll('.media-pane').forEach(p => p.classList.toggle('on', p.dataset.paneBody === btn.dataset.pane));
+    });
+  });
+
+  const EMOJI = {
+    smileys: ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','🙃','😉','😌','😍','🥰','😘','😋','😛','😜','🤪','🤨','🧐','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','☹️','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕'],
+    gestures: ['👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','🖐️','🖖','👋','🤝','🙏','💪','🦾','🫶','👏','🙌','👐','🤲'],
+    objects: ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','🔥','✨','⭐','🌟','💫','⚡','💥','💯','🎉','🎊','🎁','📌','📎','📷','🎥','💻','📱','⌚️','🎧','🎤']
+  };
+  let recent = ['👍','🔥','❤️','😊','😂','🙌','👌','🤝'];
+  let currentCat = 'recent';
+
+  function emojiList(cat) {
+    return cat === 'recent' ? recent : (EMOJI[cat] || []);
+  }
+
+  function renderEmoji(cat) {
+    currentCat = cat;
+    document.querySelectorAll('.emoji-head button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.cat === cat)));
+    emojiGrid.innerHTML = '';
+    const list = emojiList(cat);
+    if (!list.length) {
+      const d = document.createElement('div');
+      d.className = 'emoji-empty';
+      d.textContent = 'Пока нет недавних эмодзи';
+      emojiGrid.appendChild(d);
+      return;
+    }
+    list.forEach(em => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = em;
+      b.setAttribute('aria-label', em);
+      b.addEventListener('click', () => insertEmoji(em));
+      emojiGrid.appendChild(b);
+    });
+  }
+
+  function insertEmoji(em) {
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    input.value = input.value.slice(0, start) + em + input.value.slice(end);
+    const pos = start + em.length;
+    input.selectionStart = input.selectionEnd = pos;
+    input.focus();
+    recent = [em, ...recent.filter(x => x !== em)].slice(0, 16);
+  }
+
+  function openEmoji() {
+    emojiPop.hidden = false;
+    emojiBtn.setAttribute('aria-expanded', 'true');
+    renderEmoji(currentCat);
+  }
+
+  emojiBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (emojiPop.hidden) openEmoji(); else closeEmoji();
+  });
+  document.querySelectorAll('.emoji-head button').forEach(b => {
+    b.addEventListener('click', () => renderEmoji(b.dataset.cat));
+  });
+  renderEmoji('recent');
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('profile') === '1') openProfile();
+  if (params.get('menu') === '1') requestAnimationFrame(openMenu);
+  if (params.get('emoji') === '1') requestAnimationFrame(openEmoji);
+</script>
+</body>
+</html>

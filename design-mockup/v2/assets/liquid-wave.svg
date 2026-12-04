@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a53dd5" stop-opacity=".30"/><stop offset=".3" stop-color="#c346e8" stop-opacity=".65"/>
+      <stop offset=".58" stop-color="#e58aff" stop-opacity=".9"/><stop offset="1" stop-color="#8542d8" stop-opacity=".35"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+    <style>
+      .orbit { transform-origin:400px 400px; animation:spin 54s linear infinite; }
+      .ribbon { fill:none; stroke:url(#ink); stroke-linecap:round; stroke-linejoin:round; animation:morph 7s ease-in-out infinite, segments 52s ease-in-out infinite; }
+      .secondary { animation-duration:8.2s, 52s; animation-delay:-4.1s, 0s; }
+      .tertiary { animation-duration:9.3s, 52s; animation-delay:-1.5s, 0s; animation-direction:reverse, normal; }
+      @keyframes spin { to { transform:rotate(360deg); } }
+      @keyframes morph {
+        0%,100% { d:path('M 400 104 C 476 90 537 125 591 178 C 646 231 706 300 693 399 C 681 490 666 548 603 604 C 550 660 480 691 400 682 C 318 675 260 698 204 620 C 145 559 100 489 106 400 C 111 307 129 236 192 179 C 249 125 324 117 400 104 Z'); }
+        25% { d:path('M 400 123 C 491 87 540 145 603 185 C 659 221 676 319 705 400 C 718 477 653 553 596 616 C 532 655 485 707 400 667 C 330 648 249 710 188 607 C 133 549 82 489 117 400 C 142 325 112 248 205 180 C 275 148 314 107 400 123 Z'); }
+        50% { d:path('M 400 92 C 477 113 544 111 604 184 C 652 240 711 301 679 400 C 657 480 699 550 599 612 C 530 666 483 668 400 700 C 327 713 254 661 199 610 C 133 552 122 485 91 400 C 74 321 145 241 190 174 C 255 127 323 79 400 92 Z'); }
+        75% { d:path('M 400 116 C 479 133 544 105 590 181 C 626 242 713 305 700 400 C 688 480 679 548 607 601 C 536 642 492 713 400 688 C 319 664 263 690 191 606 C 143 543 80 482 104 400 C 119 326 129 230 198 183 C 271 146 321 105 400 116 Z'); }
+      }
+      @keyframes segments {
+        0%, 12%, 100% { stroke-dasharray:1000 0 0 0 0 0 0 0; stroke-dashoffset:0; }
+        30% { stroke-dasharray:480 20 480 20 0 0 0 0; stroke-dashoffset:-30; }
+        52% { stroke-dasharray:300 32 305 32 299 32 0 0; stroke-dashoffset:-80; }
+        72% { stroke-dasharray:215 35 215 35 215 35 215 35; stroke-dashoffset:-130; }
+        88% { stroke-dasharray:340 15 300 20 310 15 0 0; stroke-dashoffset:-60; }
+      }
+      @media (prefers-reduced-motion:reduce) { .orbit,.ribbon { animation:none; } }
+    </style>
+  </defs>
+  <g class="orbit">
+    <g filter="url(#glow)" opacity=".58"><path class="ribbon" pathLength="1000" stroke-width="38" d="M400 104 C476 90 537 125 591 178 C646 231 706 300 693 399 C681 490 666 548 603 604 C550 660 480 691 400 682 C318 675 260 698 204 620 C145 559 100 489 106 400 C111 307 129 236 192 179 C249 125 324 117 400 104 Z"/></g>
+    <g filter="url(#soft)"><path class="ribbon" pathLength="1000" stroke-width="13" d="M400 104 C476 90 537 125 591 178 C646 231 706 300 693 399 C681 490 666 548 603 604 C550 660 480 691 400 682 C318 675 260 698 204 620 C145 559 100 489 106 400 C111 307 129 236 192 179 C249 125 324 117 400 104 Z"/><path class="ribbon secondary" pathLength="1000" opacity=".62" stroke-width="11" transform="translate(10 -10) scale(.99)" d="M400 104 C476 90 537 125 591 178 C646 231 706 300 693 399 C681 490 666 548 603 604 C550 660 480 691 400 682 C318 675 260 698 204 620 C145 559 100 489 106 400 C111 307 129 236 192 179 C249 125 324 117 400 104 Z"/><path class="ribbon tertiary" pathLength="1000" opacity=".38" stroke-width="8" transform="translate(-12 9) scale(1.01)" d="M400 104 C476 90 537 125 591 178 C646 231 706 300 693 399 C681 490 666 548 603 604 C550 660 480 691 400 682 C318 675 260 698 204 620 C145 559 100 489 106 400 C111 307 129 236 192 179 C249 125 324 117 400 104 Z"/></g>
+  </g>
+</svg>

@@ -1,0 +1,106 @@
+/* ============================================================
+   Foxtrot — дизайн-токены (refined liquid glass)
+   Единственный источник правды для макета; позже переедет
+   в front/app/assets/css/main.css (@theme).
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&family=Sofia+Sans+Condensed:wght@500;600;700&display=swap');
+
+:root {
+  /* --- Фон: глубокий графитово-синий --- */
+  --bg-base: #0a0e15;
+  --bg-scene: #0d1220;          /* сцена звонка */
+  --bg-solid-panel: #121826;    /* fallback без blur */
+  --bg-solid-elevated: #161e2e; /* fallback без blur */
+  --bg-inset: rgba(7, 10, 17, 0.5); /* углублённые поля (инпуты) */
+
+  /* --- Текст: молочный и светло-серый --- */
+  --text-1: #e8edf5;
+  --text-2: #9aa4b8;
+  --text-3: #6b7689;
+
+  /* --- Границы --- */
+  --line: rgba(232, 237, 245, 0.07);
+  --line-strong: rgba(232, 237, 245, 0.13);
+
+  /* --- Стеклянные поверхности (5 уровней глубины) ---
+     1. --bg-base                 основной фон приложения
+     2. --glass-nav               навигация (топбар, сайдбар)
+     3. --glass-card              карточки и панели
+     4. --glass-elevated          модалки, dock, popover
+     5. пузыри/видеотайлы         контрастные, полуплотные   */
+  --glass-nav: rgba(148, 166, 198, 0.065);
+  --glass-card: rgba(148, 166, 198, 0.085);
+  --glass-elevated: rgba(21, 28, 43, 0.78);
+  --surface-bubble-theirs: rgba(148, 166, 198, 0.1);
+  --surface-tile: #0e141f;
+
+  --blur-nav: 18px;
+  --blur-card: 14px;
+  --blur-elevated: 28px;
+
+  /* --- Акцент: приглушённый холодный синий --- */
+  --accent: #5b8def;
+  --accent-strong: #7ba3f3;   /* hover */
+  --accent-pressed: #4a7ad9;  /* active */
+  --accent-soft: rgba(91, 141, 239, 0.14);
+  --accent-line: rgba(91, 141, 239, 0.38);
+  --on-accent: #f2f6ff;
+
+  /* --- Семантика --- */
+  --ok: #4cb183;
+  --ok-soft: rgba(76, 177, 131, 0.13);
+  --warn: #d2a24a;
+  --warn-soft: rgba(210, 162, 74, 0.12);
+  --err: #d96d6d;
+  --err-soft: rgba(217, 109, 109, 0.12);
+  --err-line: rgba(217, 109, 109, 0.3);
+
+  /* --- Комнаты конференции (приглушённые, функциональные) --- */
+  --room-0: #8b94a6;                       /* общий канал — нейтраль */
+  --room-1: #56b184;                       /* green  */
+  --room-2: #5b8def;                       /* blue   */
+  --room-3: #d26868;                       /* red    */
+  --room-4: #cba14e;                       /* yellow */
+  --room-0-line: rgba(139, 148, 166, 0.5);
+  --room-1-line: rgba(86, 177, 132, 0.6);
+  --room-2-line: rgba(91, 141, 239, 0.65);
+  --room-3-line: rgba(210, 104, 104, 0.6);
+  --room-4-line: rgba(203, 161, 78, 0.6);
+  --room-0-soft: rgba(139, 148, 166, 0.14);
+  --room-1-soft: rgba(86, 177, 132, 0.14);
+  --room-2-soft: rgba(91, 141, 239, 0.14);
+  --room-3-soft: rgba(210, 104, 104, 0.14);
+  --room-4-soft: rgba(203, 161, 78, 0.14);
+
+  /* --- Радиусы --- */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+
+  /* --- Тени: мягкие слои глубины --- */
+  --shadow-1: 0 1px 2px rgba(3, 6, 12, 0.4), 0 8px 24px rgba(3, 6, 12, 0.22);
+  --shadow-2: 0 4px 12px rgba(3, 6, 12, 0.35), 0 20px 56px rgba(3, 6, 12, 0.38);
+  --shadow-dock: 0 2px 6px rgba(3, 6, 12, 0.4), 0 16px 48px rgba(3, 6, 12, 0.45);
+
+  /* --- z-index шкала --- */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-drawer: 40;
+  --z-scrim: 45;
+  --z-header: 50;
+  --z-banner: 60;   /* входящий звонок, реконнект */
+  --z-modal: 70;
+  --z-viewer: 80;   /* полноэкранный просмотр медиа */
+  --z-toast: 90;
+
+  /* --- Типографика --- */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-brand: 'Sofia Sans Condensed', var(--font-ui);
+
+  /* --- Скорость --- */
+  --t-fast: 120ms;
+  --t-med: 200ms;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}

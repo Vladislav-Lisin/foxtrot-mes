@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — состояния</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; padding: 20px; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 2px 16px; flex-wrap: wrap; }
+  .head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .head p { margin: 3px 0 0; color: var(--ink-2); font-size: 12.5px; max-width: 640px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .card > h3 { margin: 0 0 7px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+  .frame {
+    height: 344px; overflow: hidden; border-radius: var(--r-md);
+    border: 1px solid var(--rule); background: var(--paper-2);
+    display: flex; flex-direction: column; position: relative;
+  }
+  .frame--pad { padding: 12px; }
+  .grow { flex: 1; min-height: 0; overflow: hidden; }
+
+  .mini-head { flex: none; display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-bottom: 1px solid var(--rule); background: var(--paper-1); }
+  .mini-head .n { font-weight: 600; font-size: 13px; line-height: 1.25; }
+  .mini-head .s { font-size: 11px; color: var(--ink-3); }
+  .mini-scroll { flex: 1; overflow: hidden; padding: 11px; display: flex; flex-direction: column; gap: 5px; background: var(--paper-2); }
+  .mini-list { padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+  .mini-composer { padding: 8px 10px; border-top: 1px solid var(--rule); background: var(--paper-2); }
+  .mini-composer .row { display: flex; gap: 6px; align-items: center; }
+  .fake-input { flex: 1; min-height: 34px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--rule-strong); background: var(--paper-3); color: var(--ink-3); font-size: 12.5px; }
+
+  .skel-row { display: flex; gap: 9px; align-items: center; padding: 8px; }
+  .skel-row .c { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+
+  .mini-empty { height: 100%; display: flex; align-items: center; justify-content: center; }
+
+  .modal-frame { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; background: rgba(28, 24, 16, 0.4); }
+  .confirm { width: 100%; max-width: 292px; padding: 16px; border-radius: var(--r-md); background: var(--paper-3); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-2); }
+  .confirm h4 { margin: 0 0 5px; font-size: 14px; }
+  .confirm p { margin: 0 0 13px; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .confirm .acts { display: flex; gap: 7px; justify-content: flex-end; }
+
+  .failed .bubble { border-color: var(--err-line); background: var(--err-soft); }
+  .failed .err-note { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 11.5px; color: var(--err); }
+  .failed .err-note button { color: var(--err); text-decoration: underline; cursor: pointer; }
+
+  .typing { display: inline-flex; gap: 3px; align-items: center; }
+  .typing i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink-3); display: block; }
+
+  .search-hit { text-align: left; padding: 8px; border-radius: var(--r-sm); border: 1px solid var(--rule); background: var(--paper-3); cursor: pointer; }
+  .search-hit:hover { background: var(--paper-1); }
+  .search-hit .top { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin-bottom: 2px; }
+  .search-hit .top b { color: var(--accent); font-weight: 600; }
+  mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+
+<div class="head">
+  <div>
+    <h1>Состояния</h1>
+    <p>Загрузка, пустоты, ошибки, блокировки и подтверждения в новой системе. Текст — спокойный, действие восстановления — рядом.</p>
+  </div>
+  <span class="chip"><span class="dot" style="--dot:var(--ok)"></span>14 сценариев</span>
+</div>
+
+<div class="gallery">
+
+  <div class="card">
+    <h3>Список чатов · загрузка</h3>
+    <div class="frame">
+      <div class="mini-head"><div class="skeleton" style="width:100%;height:30px"></div></div>
+      <div class="mini-list">
+        <div class="skel-row"><div class="skeleton" style="width:38px;height:38px;border-radius:50%"></div><div class="c"><div class="skeleton" style="width:60%;height:11px"></div><div class="skeleton" style="width:84%;height:10px"></div></div></div>
+        <div class="skel-row"><div class="skeleton" style="width:38px;height:38px;border-radius:50%"></div><div class="c"><div class="skeleton" style="width:48%;height:11px"></div><div class="skeleton" style="width:70%;height:10px"></div></div></div>
+        <div class="skel-row"><div class="skeleton" style="width:38px;height:38px;border-radius:50%"></div><div class="c"><div class="skeleton" style="width:68%;height:11px"></div><div class="skeleton" style="width:56%;height:10px"></div></div></div>
+        <div class="skel-row"><div class="skeleton" style="width:38px;height:38px;border-radius:50%"></div><div class="c"><div class="skeleton" style="width:54%;height:11px"></div><div class="skeleton" style="width:78%;height:10px"></div></div></div>
+        <div class="skel-row"><div class="skeleton" style="width:38px;height:38px;border-radius:50%"></div><div class="c"><div class="skeleton" style="width:64%;height:11px"></div><div class="skeleton" style="width:44%;height:10px"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Список чатов · пусто</h3>
+    <div class="frame">
+      <div class="mini-head"><div class="input-wrap" style="flex:1"><i data-lucide="search"></i><input class="input" style="height:30px" placeholder="Поиск или @тег" aria-label="Поиск"></div></div>
+      <div class="grow mini-empty">
+        <div class="empty">
+          <span class="ic"><i data-lucide="message-square-dashed" style="width:21px;height:21px"></i></span>
+          <div class="t1">Пока нет чатов</div>
+          <div class="t2">Найдите собеседника по @тегу или создайте группу — переписка появится здесь.</div>
+          <button class="btn btn--primary btn--sm" style="margin-top:3px"><i data-lucide="users-round" style="width:14px;height:14px"></i>Создать группу</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Поиск по имени · нет результатов</h3>
+    <div class="frame">
+      <div class="mini-head"><div class="input-wrap" style="flex:1"><i data-lucide="search"></i><input class="input" style="height:30px" value="макс" aria-label="Поиск"></div></div>
+      <div class="grow mini-empty">
+        <div class="empty">
+          <span class="ic"><i data-lucide="search-x" style="width:21px;height:21px"></i></span>
+          <div class="t1">Ничего не найдено</div>
+          <div class="t2">Среди ваших чатов нет совпадений. Попробуйте @тег, чтобы найти любого пользователя Foxtrot.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Список чатов · ошибка загрузки</h3>
+    <div class="frame frame--pad">
+      <div class="banner banner--err" style="margin-bottom:10px"><i data-lucide="wifi-off"></i><span>Не удалось загрузить чаты. Проверьте соединение.</span></div>
+      <div class="grow mini-empty">
+        <div class="empty">
+          <span class="ic"><i data-lucide="cloud-off" style="width:21px;height:21px"></i></span>
+          <div class="t1">Что-то пошло не так</div>
+          <div class="t2">Мы не смогли получить список чатов.</div>
+          <button class="btn btn--outline btn--sm" style="margin-top:3px"><i data-lucide="refresh-cw" style="width:14px;height:14px"></i>Повторить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Поиск по @тегу · результат</h3>
+    <div class="frame frame--pad">
+      <div class="input-wrap" style="margin-bottom:9px"><i data-lucide="at-sign"></i><input class="input" value="@alina" aria-label="Поиск по тегу"></div>
+      <div class="chat-item" style="background:var(--paper-3);border:1px solid var(--rule);cursor:default">
+        <span class="avatar" style="--size:42px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span>
+        <span class="body"><span class="row1"><span class="name">Алина Соколова</span></span><span class="row2"><span class="preview">@alina · в сети</span></span></span>
+        <button class="btn btn--primary btn--sm"><i data-lucide="message-square-plus" style="width:14px;height:14px"></i>Написать</button>
+      </div>
+      <p style="font-size:11.5px;color:var(--ink-3);margin:11px 2px 0">Личный чат создастся после первого сообщения.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Диалог · чат не выбран</h3>
+    <div class="frame">
+      <div class="grow mini-empty">
+        <div class="empty">
+          <span class="ic"><i data-lucide="messages-square" style="width:22px;height:22px"></i></span>
+          <div class="t1">Выберите чат</div>
+          <div class="t2">Слева — ваши переписки. Или найдите человека по @тегу.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Чат · вы заблокировали собеседника</h3>
+    <div class="frame">
+      <div class="mini-head"><span class="avatar" style="--size:30px"><img src="assets/avatar-georgy.jpg" alt=""></span><div><div class="n">Георгий Тарасов</div><div class="s">был(а) в сети недавно</div></div></div>
+      <div class="mini-scroll">
+        <div class="banner banner--warn"><i data-lucide="ban"></i><span>Вы заблокировали этого пользователя. Сообщения не отправляются.</span></div>
+        <div class="sys-line" style="margin:auto 0 0">Разблокировать можно в меню чата.</div>
+      </div>
+      <div class="mini-composer"><div class="fake-input" style="opacity:.55">Написать нельзя — пользователь заблокирован</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Чат · собеседник заблокировал вас</h3>
+    <div class="frame">
+      <div class="mini-head"><span class="avatar" style="--size:30px"><img src="assets/avatar-olga.jpg" alt=""></span><div><div class="n">Ольга Романцева</div><div class="s">статус скрыт</div></div></div>
+      <div class="mini-scroll">
+        <div class="banner banner--warn"><i data-lucide="ban"></i><span>Пользователь ограничил переписку. Вы не можете отправлять сообщения.</span></div>
+      </div>
+      <div class="mini-composer"><div class="fake-input" style="opacity:.55">Отправка недоступна</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Группа · вы вышли из чата</h3>
+    <div class="frame">
+      <div class="mini-head"><span class="avatar avatar--sage" style="--size:30px">КФ</span><div><div class="n">Команда Foxtrot</div><div class="s">история сохранена</div></div></div>
+      <div class="mini-scroll">
+        <div class="msg-row"><div class="bubble bubble--theirs" style="font-size:12.5px">Не забудьте про демо в четверг — соберёмся в 11:00.</div></div>
+        <div class="msg-row mine"><div class="bubble bubble--mine" style="font-size:12.5px">Записал, буду.</div></div>
+        <div class="banner banner--warn" style="margin-top:auto"><i data-lucide="log-out"></i><span>Вы больше не участник группы. История переписки сохранена.</span></div>
+      </div>
+      <div class="mini-composer"><button class="btn btn--outline btn--sm btn--block"><i data-lucide="info" style="width:14px;height:14px"></i>Информация о группе</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Диалог · поиск по сообщениям</h3>
+    <div class="frame">
+      <div class="mini-head"><div class="input-wrap" style="flex:1"><i data-lucide="search"></i><input class="input" style="height:30px" value="макет" aria-label="Поиск по сообщениям"></div><button class="icon-btn" aria-label="Закрыть поиск"><i data-lucide="x"></i></button></div>
+      <div class="mini-scroll">
+        <div class="section-title" style="padding:0 2px 2px">Найдено: 3</div>
+        <button class="search-hit"><div class="top"><b>Вы</b><span>14:05</span></div><div style="font-size:12.5px">Я как раз собрал новую палитру — скину <mark>макет</mark> вечером.</div></button>
+        <button class="search-hit"><div class="top"><span>Алина</span><span>14:09</span></div><div style="font-size:12.5px">Заказчик прислал правки по <mark>макет</mark>у.</div></button>
+        <button class="search-hit"><div class="top"><b>Вы</b><span>вчера</span></div><div style="font-size:12.5px">Ссылка на <mark>макет</mark>: fox-trot.space…</div></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Сообщение · ошибка отправки</h3>
+    <div class="frame">
+      <div class="mini-head"><span class="avatar" style="--size:30px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span><div><div class="n">Алина Соколова</div><div class="s">в сети</div></div></div>
+      <div class="mini-scroll" style="justify-content:flex-end">
+        <div class="msg-row mine"><div class="bubble bubble--mine" style="font-size:12.5px">Отправил файл в облако, ссылка ниже.<span class="meta">14:21 <span class="ticks read"><i data-lucide="check-check" style="width:13px;height:13px"></i></span></span></div></div>
+        <div class="msg-row failed">
+          <div>
+            <div class="bubble bubble--mine" style="font-size:12.5px">Скинь, пожалуйста, ещё раз адрес студии.</div>
+            <div class="err-note"><i data-lucide="circle-alert" style="width:12px;height:12px"></i>Не отправлено. <button>Повторить</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="mini-composer"><div class="row"><div class="fake-input">Сообщение</div><button class="send-btn" style="width:34px;height:34px" aria-label="Отправить"><i data-lucide="send-horizontal" style="width:15px;height:15px"></i></button></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Соединение · WebSocket отключён</h3>
+    <div class="frame">
+      <div class="mini-head">
+        <span class="chip" style="border-color:var(--err-line);background:var(--err-soft);color:var(--err)"><span class="dot" style="--dot:var(--err)"></span>Нет связи</span>
+        <span style="flex:1"></span>
+        <span class="section-title">повтор через 3 с</span>
+      </div>
+      <div class="mini-scroll">
+        <div class="banner banner--err"><i data-lucide="wifi-off"></i><span>Потеряно соединение с сервером. Новые сообщения могут не приходить.</span></div>
+        <div class="mini-head" style="border:0;background:transparent;padding:8px 0 2px"><span class="avatar" style="--size:28px"><img src="assets/avatar-alina.jpg" alt=""></span><div><div class="n" style="font-size:12.5px">Алина Соколова</div><div class="s"><span class="typing"><i></i><i></i><i></i></span> печатает...</div></div></div>
+        <div class="msg-row"><div class="bubble bubble--theirs" style="font-size:12.5px">Ты видишь моё сообщение?</div></div>
+      </div>
+      <div class="mini-composer"><div class="fake-input">Сообщение</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Диалог · загрузка истории</h3>
+    <div class="frame">
+      <div class="mini-head"><span class="avatar" style="--size:30px"><img src="assets/avatar-marina.jpg" alt=""><span class="presence"></span></span><div><div class="n">Марина Ковалёва</div><div class="s">в сети</div></div></div>
+      <div class="mini-scroll" style="justify-content:flex-end;gap:8px">
+        <div class="msg-row"><div class="skeleton" style="width:180px;height:36px;border-radius:11px"></div></div>
+        <div class="msg-row mine"><div class="skeleton" style="width:140px;height:36px;border-radius:11px"></div></div>
+        <div class="msg-row"><div class="skeleton" style="width:220px;height:52px;border-radius:11px"></div></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:7px;margin-top:5px;color:var(--ink-3);font-size:11.5px"><span class="spinner" style="width:13px;height:13px"></span>Загружаем историю…</div>
+      </div>
+      <div class="mini-composer"><div class="fake-input">Сообщение</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Подтверждение · удаление чата</h3>
+    <div class="frame">
+      <div class="mini-list" style="opacity:.4;pointer-events:none">
+        <div class="chat-item"><span class="avatar" style="--size:34px"><img src="assets/avatar-alina.jpg" alt=""></span><span class="body"><span class="row1"><span class="name">Алина Соколова</span></span><span class="row2"><span class="preview">До встречи завтра</span></span></span></div>
+        <div class="chat-item"><span class="avatar avatar--sage" style="--size:34px">КФ</span><span class="body"><span class="row1"><span class="name">Команда Foxtrot</span></span><span class="row2"><span class="preview">Денис: релиз в четверг</span></span></span></div>
+      </div>
+      <div class="modal-frame">
+        <div class="confirm">
+          <h4>Удалить чат?</h4>
+          <p>Чат исчезнет из вашего списка. Собеседник не узнает об этом. Действие нельзя отменить.</p>
+          <div class="acts">
+            <button class="btn btn--ghost btn--sm">Отмена</button>
+            <button class="btn btn--danger btn--sm">Удалить</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Медиа чата · пусто</h3>
+    <div class="frame frame--pad">
+      <div class="media-tabs" style="margin:0 0 8px" role="tablist" aria-label="Медиа чата">
+        <button type="button" role="tab" aria-selected="true">Фото</button>
+        <button type="button" role="tab" aria-selected="false">Видео</button>
+        <button type="button" role="tab" aria-selected="false">Ссылки</button>
+      </div>
+      <div class="media-empty">Фото в этом чате пока нет</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Ссылки чата · пусто</h3>
+    <div class="frame frame--pad">
+      <div class="media-tabs" style="margin:0 0 8px" role="tablist" aria-label="Ссылки чата">
+        <button type="button" role="tab" aria-selected="false">Фото</button>
+        <button type="button" role="tab" aria-selected="false">Видео</button>
+        <button type="button" role="tab" aria-selected="true">Ссылки</button>
+      </div>
+      <div class="media-empty">Ссылок в этом чате пока нет</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

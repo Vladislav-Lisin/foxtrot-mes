@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot — конференция, демонстрация экрана</title>
+<link rel="stylesheet" href="../tokens.css?v=2">
+<link rel="stylesheet" href="../mock.css?v=2">
+<link rel="stylesheet" href="../call.css?v=2">
+<style>
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .stage--split { padding: 14px 14px 108px; }
+</style>
+</head>
+<body class="app-bg" data-room="2">
+
+<div class="call-screen">
+  <header class="call-head glass glass--nav">
+    <span class="mark">F</span>
+    <div class="title">
+      <div class="n">Команда Foxtrot</div>
+      <div class="s">Демонстрация экрана · 6 участников</div>
+    </div>
+    <span class="room-chip"><span class="dot"></span>Синяя комната</span>
+    <div class="center"><span class="timer" aria-label="Длительность звонка">00:47:03</span></div>
+    <span class="conn-mini"><span class="dot"></span>Соединение стабильно</span>
+    <button class="icon-btn" data-tip="Скопировать ссылку" aria-label="Скопировать ссылку на звонок"><i data-lucide="link"></i></button>
+    <button class="icon-btn" data-tip="Полноэкранный режим" aria-label="Полноэкранный режим"><i data-lucide="maximize"></i></button>
+  </header>
+
+  <main class="stage stage--split">
+
+    <!-- Spotlight демонстрации -->
+    <div class="spotlight">
+      <div class="screen-feed" aria-hidden="true">
+        <div class="screen-bar">
+          <span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>
+          <span class="addr"></span>
+        </div>
+        <div class="screen-body">
+          <div class="screen-side">
+            <div class="code-line w1"></div><div class="code-line w3"></div>
+            <div class="code-line w2"></div><div class="code-line w4"></div>
+            <div class="code-line w1"></div><div class="code-line w3"></div>
+            <div class="code-line w2"></div>
+          </div>
+          <div class="screen-main">
+            <div class="screen-code">
+              <div class="code-group">
+                <div class="code-line accent w1"></div>
+                <div class="code-line w2"></div>
+                <div class="code-line w3"></div>
+                <div class="code-line w5"></div>
+                <div class="code-line w4"></div>
+                <div class="code-line accent w2"></div>
+                <div class="code-line w5"></div>
+                <div class="code-line w3"></div>
+              </div>
+              <div class="code-group code-group--mid">
+                <div class="code-line w4"></div>
+                <div class="code-line w2"></div>
+                <div class="code-line w5"></div>
+                <div class="code-line w1"></div>
+                <div class="code-line w3"></div>
+                <div class="code-line accent w2"></div>
+              </div>
+              <div class="code-block">
+                <div class="code-line w2"></div>
+                <div class="code-line w5"></div>
+                <div class="code-line w3"></div>
+                <div class="code-line w4"></div>
+                <div class="code-line w1"></div>
+                <div class="code-line w5"></div>
+              </div>
+            </div>
+            <aside class="screen-preview">
+              <div class="prev-top"></div>
+              <div class="prev-hero"><i data-lucide="image" style="width:22px;height:22px"></i></div>
+              <div class="code-line w2"></div>
+              <div class="code-line w3"></div>
+              <div class="code-line w1"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+      <span class="label"><span class="dot"></span>Алина Соколова демонстрирует экран</span>
+      <button class="icon-btn glass fs" data-tip="На весь экран" aria-label="Развернуть демонстрацию на весь экран"><i data-lucide="maximize-2"></i></button>
+    </div>
+
+    <!-- Лента участников -->
+    <aside class="strip" aria-label="Участники">
+      <div class="tile" data-room="2">
+        <div class="cam-off"><span class="avatar avatar--a" style="--_size:40px">ВЛ</span></div>
+        <div class="bottom"><span class="nameplate" style="font-size:11px"><i data-lucide="mic" class="mic"></i>Вы</span></div>
+      </div>
+      <div class="tile speaking" data-room="1">
+        <div class="feed"></div>
+        <div class="bottom"><span class="nameplate" style="font-size:11px"><i data-lucide="mic" class="mic"></i>Денис</span></div>
+      </div>
+      <div class="tile" data-room="3">
+        <div class="feed"></div>
+        <div class="bottom"><span class="nameplate" style="font-size:11px"><i data-lucide="mic" class="mic"></i>Тимур</span></div>
+      </div>
+      <div class="tile" data-room="4">
+        <div class="cam-off"><span class="avatar avatar--e" style="--_size:34px">ОР</span></div>
+        <div class="bottom"><span class="nameplate" style="font-size:11px"><i data-lucide="mic-off" class="mic off"></i>Ольга</span></div>
+      </div>
+      <div class="tile" data-room="0">
+        <div class="feed"></div>
+        <div class="bottom"><span class="nameplate" style="font-size:11px"><i data-lucide="mic" class="mic"></i>Марина</span></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="dock-wrap">
+    <div class="dock glass glass--elevated" role="toolbar" aria-label="Управление звонком">
+      <button class="dock-btn on" data-tip="Микрофон включён" aria-label="Выключить микрофон" aria-pressed="true"><i data-lucide="mic"></i></button>
+      <button class="dock-btn" data-tip="Режим наушников" aria-label="Включить режим наушников" aria-pressed="false"><i data-lucide="headphones"></i></button>
+      <button class="dock-btn" data-tip="Камера выключена" aria-label="Включить камеру"><i data-lucide="video-off"></i></button>
+      <button class="dock-btn on" data-tip="Вы демонстрируете экран" aria-label="Остановить демонстрацию экрана" aria-pressed="true"><i data-lucide="monitor-up"></i></button>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="my-room">Комната: <b>Синяя</b></span>
+      <div class="room-pick" role="group" aria-label="Цветовая комната">
+        <button class="room-btn" data-room="0" aria-pressed="false" data-tip="Общий канал" aria-label="Комната 0 — Общий канал"><span>0</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="1" aria-pressed="false" data-tip="Зелёная комната" aria-label="Комната 1 — Зелёная"><span>1</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="2" aria-pressed="true" data-tip="Синяя комната" aria-label="Комната 2 — Синяя"><span>2</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="3" aria-pressed="false" data-tip="Красная комната" aria-label="Комната 3 — Красная"><span>3</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="4" aria-pressed="false" data-tip="Жёлтая комната" aria-label="Комната 4 — Жёлтая"><span>4</span><span class="dot"></span></button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tip="Выйти из звонка" aria-label="Выйти из звонка"><i data-lucide="phone-off"></i></button>
+      <button class="dock-btn end" aria-label="Завершить звонок для всех"><i data-lucide="phone-off" style="width:17px;height:17px"></i>Завершить</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

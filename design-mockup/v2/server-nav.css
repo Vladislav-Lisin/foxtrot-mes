@@ -1,0 +1,17 @@
+.sidebar .server-navigation .search { padding: 10px 12px 6px; }
+.sidebar .server-navigation .filters { padding: 0 12px 9px; }
+.server-list { flex: 1; overflow-y: auto; padding: 4px 8px; }
+.server-list[hidden], .server-header[hidden], .channel-list[hidden] { display: none; }
+.server-list-heading { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.server-list-heading a { color: var(--accent); text-decoration: none; font-size: 13px; }
+.server-list .chat-item { width: 100%; text-align: left; }
+.server-list .chat-item[hidden] { display: none; }
+.channel-item { justify-content: flex-start; text-align: left; width: calc(100% - 8px); }
+.channel-item .name { text-align: left; }
+.channel-item.text .icon::before { content: '#'; font-size: 15px; font-weight: 600; }
+.channel-item.voice .icon svg { width: 16px; height: 16px; }
+.channel-unread { margin-left: auto; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--selection-on, white); font-size: 11px; font-weight: 700; }
+.server-back { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font-size: 12px; padding: 0 0 8px; cursor: pointer; }
+.server-back svg { width: 14px; height: 14px; }
+.server-navigation ~ .account .who .n, .server-navigation ~ .account .who .t { display: block; }
+@media (max-width: 650px) { .shell { gap: 6px; padding: 6px; } .sidebar { width: min(42vw, 260px) !important; } .sidebar .server-navigation .seg button { font-size: 11px; } }

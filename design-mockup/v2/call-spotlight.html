@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — демонстрация экрана</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<link rel="stylesheet" href="call.css?v=10">
+<style>
+  .stage--split { padding: 12px 12px 88px; }
+</style>
+  <link rel="stylesheet" href="glass.css?v=11">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app" data-theme="call" data-room="2">
+
+<div class="call-shell">
+  <header class="call-head">
+    <div class="title">
+      <div class="n">Команда Foxtrot</div>
+      <div class="s">Демонстрация экрана · 6 участников</div>
+    </div>
+    <div class="center"><span class="timer" aria-label="Длительность звонка">00:47:03</span></div>
+    <span class="conn-mini"><span class="dot"></span>Соединение стабильно</span>
+    <button class="icon-btn" data-tip="Скопировать ссылку" aria-label="Скопировать ссылку на звонок"><i data-lucide="link"></i></button>
+    <button class="icon-btn" data-tip="Полноэкранный режим" aria-label="Полноэкранный режим"><i data-lucide="maximize"></i></button>
+  </header>
+
+  <main class="stage stage--split">
+    <div class="spotlight">
+      <img src="assets/screen-share.png" alt="Демонстрация экрана Алины: редактор кода и превью интерфейса">
+      <span class="label"><span class="dot"></span>Алина Соколова демонстрирует экран</span>
+      <button class="icon-btn fs" data-tip="На весь экран" aria-label="Развернуть демонстрацию на весь экран"><i data-lucide="maximize-2"></i></button>
+    </div>
+
+    <aside class="strip" aria-label="Участники">
+      <div class="tile" data-room="2">
+        <img src="assets/avatar-vlad.jpg" alt="Ваша камера">
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Вы</span></div>
+      </div>
+      <div class="tile speaking" data-room="1">
+        <img src="assets/avatar-denis.jpg" alt="Камера Дениса">
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Денис</span></div>
+      </div>
+      <div class="tile" data-room="3">
+        <img src="assets/avatar-timur.jpg" alt="Камера Тимура">
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Тимур</span></div>
+      </div>
+      <div class="tile" data-room="4">
+        <div class="cam-off"><span class="avatar avatar--rust" style="--size:30px">ОР</span></div>
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic-off" class="mic off"></i>Ольга</span></div>
+      </div>
+      <div class="tile" data-room="0">
+        <div class="cam-off"><span class="avatar avatar--teal" style="--size:30px">МК</span></div>
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Марина</span></div>
+      </div>
+    </aside>
+  </main>
+
+  <div class="dock-wrap">
+    <div class="dock" role="toolbar" aria-label="Управление звонком">
+      <button class="dock-btn on" data-tip="Микрофон включён" aria-label="Выключить микрофон" aria-pressed="true"><i data-lucide="mic"></i></button>
+      <button class="dock-btn" data-tip="Режим наушников" aria-label="Включить режим наушников" aria-pressed="false"><i data-lucide="headphones"></i></button>
+      <button class="dock-btn" data-tip="Камера выключена" aria-label="Включить камеру"><i data-lucide="video-off"></i></button>
+      <button class="dock-btn on" data-tip="Вы демонстрируете экран" aria-label="Остановить демонстрацию экрана" aria-pressed="true"><i data-lucide="monitor-up"></i></button>
+      <span class="sep" aria-hidden="true"></span>
+      <span class="my-room">Комната: <b>Синяя</b></span>
+      <div class="room-pick" role="group" aria-label="Цветовая комната">
+        <button class="room-btn" data-room="0" aria-pressed="false" data-tip="Общий канал" aria-label="Комната 0 — Общий канал"><span>0</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="1" aria-pressed="false" data-tip="Зелёная комната" aria-label="Комната 1 — Зелёная"><span>1</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="2" aria-pressed="true" data-tip="Синяя комната" aria-label="Комната 2 — Синяя"><span>2</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="3" aria-pressed="false" data-tip="Красная комната" aria-label="Комната 3 — Красная"><span>3</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="4" aria-pressed="false" data-tip="Жёлтая комната" aria-label="Комната 4 — Жёлтая"><span>4</span><span class="dot"></span></button>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="dock-btn" data-tip="Выйти из звонка" aria-label="Выйти из звонка"><i data-lucide="phone-off"></i></button>
+      <button class="dock-btn end" aria-label="Завершить звонок для всех"><i data-lucide="phone-off" style="width:16px;height:16px"></i>Завершить</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

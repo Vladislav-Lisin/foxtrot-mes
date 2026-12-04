@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — авторизация</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 44px 24px 56px; }
+
+  .brand-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .brand-head img { width: 40px; height: 40px; }
+  .brand-head .word { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead-line { font-size: 14px; color: var(--ink-2); margin: 0 0 30px; max-width: 520px; line-height: 1.55; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(248px, 1fr)); gap: 16px; align-items: start; }
+
+  .auth-card {
+    padding: 22px; display: flex; flex-direction: column; gap: 13px;
+    background: var(--paper-3); border: 1px solid var(--rule-strong);
+    border-radius: var(--r-lg);
+  }
+  .auth-card .eyebrow { display: flex; align-items: center; gap: 8px; }
+  .auth-card .eyebrow .line { width: 22px; height: 2px; background: var(--accent); }
+  .auth-card .eyebrow span.txt { font-size: 11px; font-weight: 600; color: var(--ink-3); letter-spacing: 0.04em; }
+  .auth-card h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.015em; }
+  .auth-card .sub { margin: -8px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+  .auth-card .foot { font-size: 12.5px; color: var(--ink-2); text-align: center; margin-top: 1px; }
+  .auth-card .foot button { color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .auth-card .foot button:hover { color: var(--accent-hover); }
+
+  .pw-wrap { position: relative; }
+  .pw-wrap .input { padding-right: 36px; }
+  .pw-wrap .eye { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; border-radius: 6px; }
+  .pw-wrap .eye:hover { color: var(--ink-1); background: var(--paper-4); }
+
+  .code-input { height: 50px; text-align: center; font-size: 22px; font-weight: 600; letter-spacing: 0.42em; padding-left: 0.42em; font-variant-numeric: tabular-nums; background: var(--paper-3); }
+
+  .resend { display: flex; justify-content: center; }
+  .resend button { font-size: 12px; color: var(--accent); font-weight: 600; cursor: pointer; }
+  .resend button[disabled] { color: var(--ink-3); cursor: default; }
+
+  .inline-info { display: flex; gap: 8px; align-items: flex-start; font-size: 11.5px; color: var(--ink-2); padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--rule); background: var(--paper-2); line-height: 1.45; }
+  .inline-info .lucide { width: 14px; height: 14px; margin-top: 1px; flex: none; color: var(--ink-3); }
+
+  .fineprint { margin-top: 22px; font-size: 11.5px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+  .fineprint .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none; }
+
+  .preview-note { margin-top: 14px; font-size: 11.5px; color: var(--ink-3); }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+<div class="wrap">
+
+  <div class="brand-head">
+    <img src="assets/fox.png" alt="" style="width:64px;height:64px">
+    <span class="word">Foxtrot</span>
+  </div>
+  <p class="lead-line">Приватный мессенджер с видеосвязью. Без рекламы и лишнего шума — только переписка, звонки и ваши люди.</p>
+
+  <div class="cards">
+
+    <!-- Вход -->
+    <form class="auth-card" onsubmit="return false">
+      <div class="eyebrow"><span class="line"></span><span class="txt">Аккаунт</span></div>
+      <h2>Вход</h2>
+      <p class="sub">Продолжите переписку и звонки с того места, где остановились.</p>
+      <div class="field">
+        <label for="l-email">Email</label>
+        <input class="input" id="l-email" type="email" placeholder="you@example.com" value="vlad@foxtrot.dev" autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="l-pass">Пароль</label>
+        <div class="pw-wrap">
+          <input class="input" id="l-pass" type="password" value="password123" autocomplete="current-password">
+          <button type="button" class="eye" aria-label="Показать пароль"><i data-lucide="eye"></i></button>
+        </div>
+      </div>
+      <div class="field-error"><i data-lucide="circle-alert"></i>Неверный email или пароль. Проверьте данные и попробуйте снова.</div>
+      <button class="btn btn--primary btn--lg btn--block" type="submit">Войти</button>
+      <div class="foot">Нет аккаунта? <button type="button">Создать</button></div>
+    </form>
+
+    <!-- Регистрация -->
+    <form class="auth-card" onsubmit="return false">
+      <div class="eyebrow"><span class="line"></span><span class="txt">Новый аккаунт</span></div>
+      <h2>Регистрация</h2>
+      <p class="sub">Имя видно собеседникам, @тег помогает найти вас в поиске.</p>
+      <div class="field">
+        <label for="r-name">Имя пользователя</label>
+        <input class="input" id="r-name" placeholder="Минимум 3 символа" value="vlad">
+      </div>
+      <div class="field">
+        <label for="r-email">Email</label>
+        <input class="input" id="r-email" type="email" placeholder="you@example.com" value="vlad@foxtrot.dev">
+      </div>
+      <div class="field">
+        <label for="r-pass">Пароль</label>
+        <input class="input" id="r-pass" type="password" placeholder="Минимум 8 символов" value="password123">
+      </div>
+      <div class="field">
+        <label for="r-pass2">Повторите пароль</label>
+        <input class="input" id="r-pass2" type="password" value="password123">
+      </div>
+      <button class="btn btn--primary btn--lg btn--block" type="submit">Создать аккаунт</button>
+      <p class="sub" style="text-align:center;margin:0">Пришлём код на почту для подтверждения</p>
+    </form>
+
+    <!-- Код -->
+    <form class="auth-card" onsubmit="return false">
+      <div class="eyebrow"><span class="line"></span><span class="txt">Подтверждение</span></div>
+      <h2>Код из письма</h2>
+      <p class="sub">Отправили шестизначный код на <b style="color:var(--ink-1)">v•••@foxtrot.dev</b>. Введите его, чтобы завершить регистрацию.</p>
+      <div class="field">
+        <label for="code">Код</label>
+        <input class="input code-input" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" value="482913">
+      </div>
+      <button class="btn btn--primary btn--lg btn--block" type="submit">Подтвердить</button>
+      <div class="resend"><button type="button" disabled>Отправить снова через 42 с</button></div>
+      <div class="inline-info"><i data-lucide="mail-check"></i><span>Письмо может прийти в «Спам». Код действует 10 минут.</span></div>
+      <div class="foot"><button type="button">Изменить данные</button></div>
+    </form>
+
+    <!-- Вход выполняется -->
+    <form class="auth-card" onsubmit="return false">
+      <div class="eyebrow"><span class="line"></span><span class="txt">Аккаунт</span></div>
+      <h2>Вход</h2>
+      <p class="sub">Проверяем данные и восстанавливаем сессию.</p>
+      <div class="field">
+        <label for="l2-email">Email</label>
+        <input class="input" id="l2-email" type="email" value="vlad@foxtrot.dev" disabled>
+      </div>
+      <div class="field">
+        <label for="l2-pass">Пароль</label>
+        <input class="input" id="l2-pass" type="password" value="password123" disabled>
+      </div>
+      <button class="btn btn--primary btn--lg btn--block" type="button" disabled>
+        <span class="spinner" style="width:15px;height:15px;border-width:2px;border-color:rgba(255,249,236,.35);border-top-color:#fff9ec"></span>
+        Вход…
+      </button>
+      <div class="foot" style="color:var(--ink-3)">Не закрывайте страницу</div>
+    </form>
+
+  </div>
+
+  <div class="fineprint"><span class="dot"></span>Данные передаются по защищённому соединению. Аккаунт можно удалить в настройках.</div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

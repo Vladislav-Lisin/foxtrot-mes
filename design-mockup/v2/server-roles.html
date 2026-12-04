@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — роли и права</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 44px 24px 56px; }
+
+  .brand-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .brand-head img { width: 40px; height: 40px; }
+  .brand-head .word { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead-line { font-size: 14px; color: var(--ink-2); margin: 0 0 30px; max-width: 520px; line-height: 1.55; }
+
+  .content { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+  .section { background: var(--paper-3); border: 1px solid var(--rule-strong); border-radius: var(--r-lg); padding: 20px; }
+  .section h2 { margin: 0 0 16px; font-size: 18px; font-weight: 700; }
+  .section .sub { font-size: 12px; color: var(--ink-2); margin: 0 0 20px; line-height: 1.5; }
+
+  .roles-list { display: flex; flex-direction: column; gap: 12px; }
+  .role-item {
+    display: flex; align-items: center; gap: 10px; padding: 12px;
+    background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r-sm);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .role-item:hover { background: var(--paper-1); border-color: var(--accent); }
+  .role-item.active { border-color: var(--accent); background: var(--paper-1); }
+
+  .role-item .color-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+  .role-item .info { flex: 1; }
+  .role-item .name { font-weight: 600; font-size: 12px; }
+  .role-item .count { font-size: 11px; color: var(--ink-3); }
+  .role-item .menu { display: none; }
+  .role-item:hover .menu { display: block; }
+  .role-item .menu button { width: 24px; height: 24px; border-radius: 4px; background: var(--paper-3); border: none; cursor: pointer; color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+
+  .role-editor { display: none; }
+  .role-editor.active { display: flex; flex-direction: column; }
+
+  .role-editor .field { margin-bottom: 16px; }
+  .role-editor label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; }
+  .role-editor input, .role-editor select { width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper-2); font-family: inherit; }
+
+  .perms-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .perm-item { display: flex; align-items: center; gap: 8px; }
+  .perm-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+  .perm-item label { margin: 0; cursor: pointer; font-size: 12px; }
+
+  .buttons { display: flex; gap: 8px; margin-top: 20px; }
+
+  .perms-preview {
+    display: none; flex-direction: column; gap: 12px;
+  }
+  .perms-preview.active { display: flex; }
+
+  .perm-row { display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--paper-2); border-radius: var(--r-sm); }
+  .perm-row .perm-name { flex: 1; font-size: 12px; }
+  .perm-row .allowed { color: var(--ok); font-weight: 600; }
+  .perm-row .denied { color: #d1495b; }
+
+  .role-selector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 16px; }
+  .role-selector button { padding: 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--paper-2); font-size: 12px; cursor: pointer; }
+  .role-selector button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  @media (max-width: 1024px) {
+    .content { grid-template-columns: 1fr; }
+  }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+<div class="wrap">
+
+  <div class="brand-head">
+    <img src="assets/fox.png" alt="" style="width:64px;height:64px">
+    <span class="word">Foxtrot</span>
+  </div>
+  <p class="lead-line">Управление ролями и правами доступа на сервере. Создавайте новые роли, распределяйте права и контролируйте уровни доступа.</p>
+
+  <div class="content">
+
+    <!-- Список ролей -->
+    <div class="section">
+      <h2>Роли</h2>
+      <p class="sub">Нажмите на роль для редактирования её прав и участников.</p>
+      
+      <div class="roles-list">
+        <div class="role-item active" onclick="selectRole(this, 'owner')">
+          <div class="color-dot" style="background:#5b57d9"></div>
+          <div class="info">
+            <div class="name">👑 Владелец</div>
+            <div class="count">1 участник</div>
+          </div>
+          <div class="menu"><button onclick="event.stopPropagation()"><i data-lucide="more-vertical"></i></button></div>
+        </div>
+
+        <div class="role-item" onclick="selectRole(this, 'moderator')">
+          <div class="color-dot" style="background:#7fb2dd"></div>
+          <div class="info">
+            <div class="name">🛡️ Модератор</div>
+            <div class="count">2 участника</div>
+          </div>
+          <div class="menu"><button onclick="event.stopPropagation()"><i data-lucide="more-vertical"></i></button></div>
+        </div>
+
+        <div class="role-item" onclick="selectRole(this, 'member')">
+          <div class="color-dot" style="background:#7db76b"></div>
+          <div class="info">
+            <div class="name">👤 Участник</div>
+            <div class="count">12 участников</div>
+          </div>
+          <div class="menu"><button onclick="event.stopPropagation()"><i data-lucide="more-vertical"></i></button></div>
+        </div>
+
+        <div class="role-item" onclick="selectRole(this, 'guest')">
+          <div class="color-dot" style="background:#a6aeba"></div>
+          <div class="info">
+            <div class="name">👁️ Гость</div>
+            <div class="count">3 участника</div>
+          </div>
+          <div class="menu"><button onclick="event.stopPropagation()"><i data-lucide="more-vertical"></i></button></div>
+        </div>
+      </div>
+
+      <button class="btn btn--secondary btn--block" style="margin-top:16px"><i data-lucide="plus" style="width:14px;height:14px;margin-right:4px"></i>Создать роль</button>
+    </div>
+
+    <!-- Редактор роли -->
+    <div class="section">
+      <h2 id="edit-title">Редактирование: Владелец</h2>
+      <p class="sub">Настройте имя, цвет и права доступа для этой роли.</p>
+      
+      <div class="role-editor active" id="role-editor">
+        <div class="field">
+          <label for="role-name">Имя роли</label>
+          <input type="text" id="role-name" value="Владелец" placeholder="Введите имя…">
+        </div>
+
+        <div class="field">
+          <label for="role-color">Цвет</label>
+          <select id="role-color">
+            <option selected>Фиолетовый (#5b57d9)</option>
+            <option>Синий (#2f6ba6)</option>
+            <option>Зелёный (#7db76b)</option>
+            <option>Серый (#a6aeba)</option>
+            <option>Розовый (#d84f7a)</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <label style="font-size: 11.5px; font-weight: 600; margin-bottom: 8px; display: block;">Права доступа</label>
+          <div class="perms-grid">
+            <div class="perm-item">
+              <input type="checkbox" id="perm-manage-server" checked>
+              <label for="perm-manage-server">Управлять сервером</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-manage-channels" checked>
+              <label for="perm-manage-channels">Управлять каналами</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-manage-roles" checked>
+              <label for="perm-manage-roles">Управлять ролями</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-invite-members" checked>
+              <label for="perm-invite-members">Приглашать участников</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-send-messages" checked>
+              <label for="perm-send-messages">Отправлять сообщения</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-read-messages" checked>
+              <label for="perm-read-messages">Читать сообщения</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-voice-join" checked>
+              <label for="perm-voice-join">Присоединяться к голосу</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-voice-speak" checked>
+              <label for="perm-voice-speak">Говорить в голосе</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-mute-users" checked>
+              <label for="perm-mute-users">Отключать пользователей</label>
+            </div>
+            <div class="perm-item">
+              <input type="checkbox" id="perm-delete-messages" checked>
+              <label for="perm-delete-messages">Удалять сообщения</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="buttons">
+          <button class="btn btn--secondary">Отменить</button>
+          <button class="btn btn--primary">Сохранить</button>
+        </div>
+      </div>
+
+      <!-- Превью прав -->
+      <div class="perms-preview active" id="perms-preview">
+        <div style="font-size:11px;font-weight:600;color:var(--ink-3);margin-bottom:8px">Право доступа</div>
+        
+        <div class="perm-row">
+          <span class="perm-name">Управлять сервером</span>
+          <span class="allowed">✓ Разрешено</span>
+        </div>
+        <div class="perm-row">
+          <span class="perm-name">Управлять каналами</span>
+          <span class="allowed">✓ Разрешено</span>
+        </div>
+        <div class="perm-row">
+          <span class="perm-name">Отправлять сообщения</span>
+          <span class="allowed">✓ Разрешено</span>
+        </div>
+        <div class="perm-row">
+          <span class="perm-name">Присоединяться к голосу</span>
+          <span class="allowed">✓ Разрешено</span>
+        </div>
+        <div class="perm-row">
+          <span class="perm-name">Говорить в голосе</span>
+          <span class="allowed">✓ Разрешено</span>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+lucide.createIcons();
+
+const roleData = {
+  owner: { name: 'Владелец', emoji: '👑', all: true },
+  moderator: { name: 'Модератор', emoji: '🛡️', perms: ['read', 'send', 'mute', 'delete'] },
+  member: { name: 'Участник', emoji: '👤', perms: ['read', 'send', 'voice'] },
+  guest: { name: 'Гость', emoji: '👁️', perms: ['read'] }
+};
+
+function selectRole(elem, roleId) {
+  document.querySelectorAll('.role-item').forEach(r => r.classList.remove('active'));
+  elem.classList.add('active');
+  
+  const data = roleData[roleId];
+  document.getElementById('edit-title').textContent = `Редактирование: ${data.emoji} ${data.name}`;
+  document.getElementById('role-name').value = data.name;
+}
+</script>
+</body>
+</html>

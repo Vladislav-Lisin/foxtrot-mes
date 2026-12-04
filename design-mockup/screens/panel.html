@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot — панель</title>
+<link rel="stylesheet" href="../tokens.css?v=2">
+<link rel="stylesheet" href="../mock.css?v=2">
+<style>
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---------- Топбар ---------- */
+  .topbar {
+    flex: none; height: 48px; z-index: var(--z-header);
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand .mark {
+    width: 26px; height: 26px; border-radius: 8px; flex: none;
+    background: linear-gradient(140deg, var(--accent-strong), var(--accent-pressed));
+    display: grid; place-items: center;
+    font-family: var(--font-brand); font-weight: 700; font-size: 15px; color: #fff;
+    box-shadow: 0 2px 8px rgba(91, 141, 239, 0.35);
+  }
+  .brand .name { font-family: var(--font-brand); font-weight: 700; font-size: 19px; letter-spacing: 0.02em; }
+  .conn {
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 26px; padding: 0 11px; border-radius: 999px;
+    font-size: 12px; font-weight: 550; color: var(--text-2);
+    border: 1px solid var(--line); background: rgba(148, 166, 198, 0.06);
+  }
+  .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .topbar .spacer { flex: 1; }
+  .ghost-slot {
+    width: 36px; height: 36px; border-radius: 11px;
+    border: 1px solid var(--line);
+    display: grid; place-items: center; color: var(--text-3);
+    opacity: 0.6; cursor: default;
+  }
+  .me { display: flex; align-items: center; gap: 10px; padding: 3px 6px 3px 3px; border-radius: 12px; cursor: pointer; }
+  .me:hover { background: rgba(148, 166, 198, 0.08); }
+  .me .who { text-align: right; line-height: 1.2; }
+  .me .who .n { font-size: 13px; font-weight: 600; }
+  .me .who .t { font-size: 11.5px; color: var(--text-3); }
+
+  /* ---------- Каркас ---------- */
+  .shell { flex: 1; display: flex; gap: 12px; padding: 12px; min-height: 0; }
+
+  /* ---------- Сайдбар ---------- */
+  .sidebar { width: 344px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar .search { padding: 12px 12px 8px; }
+  .sidebar .filters { padding: 0 12px 10px; }
+  .chat-list { flex: 1; overflow-y: auto; padding: 2px 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+
+  .chat-item {
+    position: relative;
+    display: flex; gap: 11px; align-items: center;
+    padding: 9px 10px; border-radius: var(--r-md);
+    border: 1px solid transparent; cursor: pointer; text-align: left; width: 100%;
+    transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+  }
+  .chat-item:hover { background: rgba(148, 166, 198, 0.06); }
+  .chat-item:active { background: rgba(148, 166, 198, 0.1); }
+  .chat-item.active { background: var(--accent-soft); border-color: var(--accent-line); }
+  .chat-item .body { flex: 1; min-width: 0; }
+  .chat-item .row1 { display: flex; align-items: baseline; gap: 8px; }
+  .chat-item .name { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-item .name .type-ic { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; color: var(--text-3); }
+  .chat-item .time { margin-left: auto; flex: none; font-size: 11.5px; color: var(--text-3); }
+  .chat-item .row2 { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .chat-item .preview {
+    flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-item .preview .from { color: var(--text-1); font-weight: 500; }
+  .chat-item .preview .status-txt { color: var(--text-3); font-style: italic; }
+  .chat-item.unread .name { color: #fff; }
+  .chat-item.unread .preview { color: var(--text-1); }
+  .chat-item .pin-ic { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+  .ticks { display: inline-flex; flex: none; color: var(--text-3); }
+  .ticks svg { width: 15px; height: 15px; }
+  .ticks.read { color: var(--accent-strong); }
+
+  .account {
+    flex: none; margin: 8px; padding: 10px;
+    display: flex; align-items: center; gap: 10px;
+    border-radius: var(--r-md); border: 1px solid var(--line);
+    background: rgba(10, 14, 21, 0.4);
+  }
+  .account .who { flex: 1; min-width: 0; line-height: 1.25; }
+  .account .who .n { font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .account .who .t { font-size: 12px; color: var(--text-3); }
+
+  /* ---------- Диалог ---------- */
+  .dialog { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .dlg-head {
+    flex: none; min-height: 58px; padding: 7px 10px 7px 16px;
+    display: flex; align-items: center; gap: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dlg-head .who { flex: 1; min-width: 0; line-height: 1.3; }
+  .dlg-head .who .n { font-weight: 650; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+  .dlg-head .who .s { font-size: 12.5px; color: var(--text-2); display: flex; gap: 6px; align-items: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dlg-head .who .s .online { color: #7fd0a8; }
+  .dlg-head .who .s .status-txt { color: var(--text-3); font-style: italic; }
+
+  .chat-scroll {
+    flex: 1; overflow-y: auto; padding: 18px 22px 10px;
+    display: flex; flex-direction: column; gap: 4px;
+    background:
+      radial-gradient(700px 380px at 12% 8%, rgba(91, 141, 239, 0.05), transparent 65%),
+      radial-gradient(640px 420px at 92% 96%, rgba(86, 177, 132, 0.04), transparent 60%),
+      rgba(8, 11, 18, 0.35);
+  }
+  .msg-row { display: flex; }
+  .msg-row.mine { justify-content: flex-end; }
+  .msg-row + .msg-row { margin-top: 2px; }
+  .msg-row.gap { margin-top: 12px; }
+
+  .composer { flex: none; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  .composer .row { display: flex; align-items: flex-end; gap: 8px; }
+  .composer textarea {
+    flex: 1; min-height: 40px; max-height: 132px; padding: 10px 12px;
+    border-radius: var(--r-md); border: 1px solid var(--line-strong);
+    background: var(--bg-inset); color: var(--text-1); resize: none; line-height: 1.4;
+  }
+  .composer textarea:focus { outline: none; border-color: var(--accent-line); box-shadow: 0 0 0 3px rgba(91, 141, 239, 0.16); }
+  .send-btn {
+    width: 40px; height: 40px; border-radius: 13px; flex: none;
+    display: grid; place-items: center; cursor: pointer;
+    background: var(--accent); color: var(--on-accent);
+    transition: background var(--t-fast) var(--ease), transform 60ms var(--ease);
+  }
+  .send-btn:hover { background: var(--accent-strong); }
+  .send-btn:active { transform: translateY(1px); }
+
+  .lucide { width: 18px; height: 18px; }
+  .icon-btn .lucide { width: 17px; height: 17px; }
+</style>
+</head>
+<body class="app-bg">
+
+<!-- ==================== Топбар ==================== -->
+<header class="topbar glass glass--nav">
+  <div class="brand">
+    <span class="mark">F</span>
+    <span class="name">Foxtrot</span>
+  </div>
+  <span class="conn" title="WebSocket подключён" role="status">
+    <span class="dot"></span>На связи
+  </span>
+  <div class="spacer"></div>
+  <!-- Визуальный слот под будущий центр уведомлений: не кнопка, логики нет -->
+  <span class="ghost-slot" data-tip="Уведомления — скоро" aria-hidden="true">
+    <i data-lucide="bell" style="width:15px;height:15px"></i>
+  </span>
+  <button class="icon-btn" data-tip="Настройки" aria-label="Настройки"><i data-lucide="settings"></i></button>
+  <button class="me" aria-label="Профиль: Владислав">
+    <span class="who">
+      <span class="n">Владислав</span><br>
+      <span class="t">@vladislav</span>
+    </span>
+    <span class="avatar avatar--a" style="--_size:34px">ВЛ</span>
+  </button>
+</header>
+
+<div class="shell">
+
+  <!-- ==================== Сайдбар ==================== -->
+  <aside class="sidebar panel" aria-label="Список чатов">
+    <div class="search">
+      <div class="input-wrap">
+        <i data-lucide="search"></i>
+        <input class="input" type="search" placeholder="Поиск или @тег пользователя" aria-label="Поиск по чатам или @тег пользователя">
+      </div>
+    </div>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="Фильтр чатов">
+        <button aria-pressed="true">Все</button>
+        <button aria-pressed="false">Личные</button>
+        <button aria-pressed="false">Сервера</button>
+      </div>
+    </div>
+
+    <div class="chat-list" role="listbox" aria-label="Чаты">
+
+      <button class="chat-item unread" role="option" aria-selected="false">
+        <span class="avatar avatar--b" style="--_size:44px">МК<span class="presence"></span></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Марина Ковалёва</span>
+            <span class="time">14:32</span>
+          </span>
+          <span class="row2">
+            <span class="preview">Посмотри, что пришло от заказчика…</span>
+            <i data-lucide="pin" class="pin-ic" aria-label="Закреплён"></i>
+            <span class="badge">3</span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item active" role="option" aria-selected="true">
+        <span class="avatar avatar--c" style="--_size:44px">АС<span class="presence"></span></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Алина Соколова</span>
+            <span class="time">14:18</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="status-txt">на созвоне, отвечу позже</span></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item unread" role="option" aria-selected="false">
+        <span class="avatar avatar--group" style="--_size:44px"><i data-lucide="users" style="width:19px;height:19px"></i></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Команда Foxtrot</span>
+            <span class="time">13:57</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="from">Денис:</span> релиз переносим на четверг</span>
+            <span class="badge">12</span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--saved" style="--_size:44px"><i data-lucide="bookmark" style="width:19px;height:19px"></i></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Избранное</span>
+            <span class="time">12:40</span>
+          </span>
+          <span class="row2">
+            <span class="preview">Ссылка на макет: fox-trot.space…</span>
+            <span class="ticks read"><i data-lucide="check-check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--d" style="--_size:44px">ГТ<span class="presence presence--off"></span></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Георгий Тарасов</span>
+            <span class="time">11:02</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="from">Вы:</span> договорились, жду документы</span>
+            <span class="ticks read"><i data-lucide="check-check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--e" style="--_size:44px">ОР<span class="presence presence--off"></span></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Ольга Романцева</span>
+            <span class="time">вчера</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="from">Вы:</span> Отчёт.xlsx</span>
+            <span class="ticks"><i data-lucide="check"></i></span>
+          </span>
+        </span>
+      </button>
+
+      <button class="chat-item" role="option" aria-selected="false">
+        <span class="avatar avatar--group" style="--_size:44px"><i data-lucide="users" style="width:19px;height:19px"></i></span>
+        <span class="body">
+          <span class="row1">
+            <span class="name">Поход в Карелию</span>
+            <span class="time">вчера</span>
+          </span>
+          <span class="row2">
+            <span class="preview"><span class="from">Тимур:</span> я за палатками</span>
+          </span>
+        </span>
+      </button>
+
+    </div>
+
+    <div class="account">
+      <span class="avatar avatar--a" style="--_size:40px">ВЛ</span>
+      <span class="who">
+        <div class="n">Владислав</div>
+        <div class="t">@vladislav</div>
+      </span>
+      <button class="icon-btn" data-tip="Начать конференцию" aria-label="Начать конференцию"><i data-lucide="video"></i></button>
+      <button class="icon-btn" data-tip="Создать группу" aria-label="Создать группу"><i data-lucide="users-round"></i></button>
+      <button class="icon-btn" data-tip="Настройки" aria-label="Настройки"><i data-lucide="settings"></i></button>
+    </div>
+  </aside>
+
+  <!-- ==================== Диалог ==================== -->
+  <section class="dialog panel" aria-label="Диалог">
+    <div class="dlg-head">
+      <span class="avatar avatar--c" style="--_size:40px">АС<span class="presence"></span></span>
+      <div class="who">
+        <div class="n">Алина Соколова</div>
+        <div class="s"><span class="online">в сети</span><span class="status-txt">· на созвоне, отвечу позже</span></div>
+      </div>
+      <button class="icon-btn" data-tip="Позвонить" aria-label="Позвонить"><i data-lucide="phone"></i></button>
+      <button class="icon-btn" data-tip="Поиск по сообщениям" aria-label="Поиск по сообщениям"><i data-lucide="search"></i></button>
+      <button class="icon-btn" data-tip="Меню чата" aria-label="Меню чата"><i data-lucide="ellipsis-vertical"></i></button>
+    </div>
+
+    <div class="chat-scroll">
+      <div class="date-divider"><span>Сегодня</span></div>
+
+      <div class="sys-line">Алина добавила Георгия в группу «Команда Foxtrot»</div>
+
+      <div class="msg-row gap">
+        <div class="bubble bubble--theirs">
+          Привет! Смотри, заказчик прислал правки по макету. Главное — хотят спокойнее цвета и больше «воздуха» между блоками.
+          <span class="meta">14:02</span>
+        </div>
+      </div>
+
+      <div class="msg-row mine">
+        <div class="bubble bubble--mine">
+          Принял. Я как раз собрал новую палитру — скину превью вечером.
+          <span class="meta">14:05 <span class="ticks read"><i data-lucide="check-check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="msg-row mine">
+        <div class="bubble bubble--mine">
+          И вот сам файл с правками, который они прислали в пятницу — я перечитал, там ничего критичного.
+          <span class="meta">14:05 · <span class="edited">изменено</span> <span class="ticks read"><i data-lucide="check-check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="bubble bubble--theirs" style="padding:6px">
+          <span class="attach-img" style="display:grid;place-items:center;width:320px;height:180px;background:
+            linear-gradient(160deg, rgba(91,141,239,.18), rgba(20,28,43,.9)),
+            repeating-linear-gradient(45deg, rgba(148,166,198,.05) 0 12px, transparent 12px 24px);">
+            <span style="display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--text-2);font-size:12px">
+              <i data-lucide="image" style="width:22px;height:22px"></i>mockup-v3.png
+            </span>
+          </span>
+          <span class="meta" style="padding:2px 6px 2px">14:09</span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="call-msg">
+          <span class="ic ic--ok"><i data-lucide="phone-incoming" style="width:17px;height:17px"></i></span>
+          <span>
+            <div class="t1">Звонок · 12:47</div>
+            <div class="t2">состоялся</div>
+          </span>
+        </div>
+      </div>
+
+      <div class="msg-row mine gap">
+        <div class="bubble bubble--mine" style="padding:6px">
+          <span class="attach-video" style="display:grid;place-items:center;height:170px;background:
+            linear-gradient(200deg, rgba(20,28,43,.4), rgba(8,11,18,.95)),
+            repeating-linear-gradient(-30deg, rgba(148,166,198,.06) 0 10px, transparent 10px 22px);">
+            <button class="play" aria-label="Воспроизвести видео"><i data-lucide="play" style="width:20px;height:20px;margin-left:2px"></i></button>
+          </span>
+          <span class="meta" style="padding:2px 6px 2px">14:15 <span class="ticks"><i data-lucide="check"></i></span></span>
+        </div>
+      </div>
+
+      <div class="msg-row gap">
+        <div class="bubble bubble--theirs">
+          Длинное сообщение для проверки переносов: заказчик просит, чтобы интерфейс «ощущался как зрелый приватный мессенджер, а не как шаблонный лендинг», и чтобы все состояния — загрузка, пустоты, ошибки — были честными и понятными, без визуальных скачков.
+          <span class="meta">14:18</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="row">
+        <button class="icon-btn" data-tip="Прикрепить фото или видео" aria-label="Прикрепить фото или видео" style="height:40px;width:40px;border-radius:13px"><i data-lucide="paperclip"></i></button>
+        <textarea rows="1" placeholder="Сообщение" aria-label="Текст сообщения"></textarea>
+        <button class="icon-btn" data-tip="Эмодзи" aria-label="Эмодзи" style="height:40px;width:40px;border-radius:13px"><i data-lucide="smile"></i></button>
+        <button class="send-btn" aria-label="Отправить сообщение"><i data-lucide="send-horizontal" style="width:18px;height:18px"></i></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons();
+  const scroller = document.querySelector('.chat-scroll');
+  scroller.scrollTop = scroller.scrollHeight;
+</script>
+</body>
+</html>

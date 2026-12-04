@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — голосовая комната</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<link rel="stylesheet" href="call.css?v=10">
+<style>
+  .app-wall {
+    background-image: var(--wallpaper, url("assets/wallpaper-light.jpg"));
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+  }
+  .app-wall .topbar { background: rgba(244, 245, 247, 0.78); }
+  .dark .app-wall .topbar { background: rgba(26, 29, 34, 0.56); }
+  .topbar { justify-content: center; }
+  .topbar .brand img { width: 32px; height: 32px; }
+  
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  .shell { flex: 1; display: flex; gap: 10px; padding: 10px; min-height: 0; }
+  
+  .sidebar {
+    width: 320px; flex: none; display: flex; flex-direction: column; overflow: hidden;
+    background: var(--paper-1); border: 1px solid var(--rule);
+    border-radius: var(--r-lg); box-shadow: var(--shadow-float);
+  }
+  .server-header { padding: 10px; border-bottom: 1px solid var(--rule); }
+  .server-header .title { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .server-header .title .avatar { --size: 36px; }
+  .server-header .title .info { flex: 1; min-width: 0; }
+  .server-header .title .info .name { font-weight: 600; font-size: 13px; }
+  .server-header .title .menu-btn { width: 32px; height: 32px; border-radius: 6px; background: var(--paper-2); border: none; cursor: pointer; color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+
+  .channel-list { flex: 1; overflow-y: auto; padding: 0 6px 6px; }
+  .channel-category-title { 
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px; 
+    font-size: 11px; font-weight: 600; color: var(--ink-3); 
+    text-transform: uppercase;
+  }
+  .channel-list-inner { display: flex; flex-direction: column; gap: 1px; }
+  .channel-item { 
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; 
+    margin: 0 4px; border-radius: 6px; font-size: 12px; color: var(--ink-2);
+    cursor: pointer; border: none; background: none;
+  }
+  .channel-item:hover { background: var(--paper-2); }
+  .channel-item.active { background: var(--paper-3); color: var(--ink-1); }
+  .channel-item .icon { width: 16px; height: 16px; }
+  .channel-item .name { flex: 1; }
+  .channel-item .voice .icon::before { content: "🎤"; }
+  .channel-item .text .icon::before { content: "#"; font-weight: 600; }
+  .voice-members { list-style: none; margin: 2px 10px 8px 32px; padding: 0; display: grid; gap: 3px; }
+  .voice-members li { display: flex; align-items: center; gap: 8px; padding: 3px 4px; color: var(--ink-2); font-size: 12px; }
+  .voice-members .avatar { --size: 24px; font-size: 10px; }
+  .voice-members .speaking { box-shadow: 0 0 0 2px var(--accent); }
+
+  .dialog { flex: 1; min-width: 0; display: flex; flex-direction: column; background: transparent; }
+  .dlg-head { background: var(--paper-1); border-radius: var(--r-lg); border-bottom: 1px solid var(--rule); padding: 12px 16px; }
+  .dlg-head .head { display: flex; justify-content: space-between; align-items: center; flex: 1; min-width: 0; }
+  .dlg-head .who .name { font-weight: 600; font-size: 14px; }
+  .dlg-head .who .s { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+  .dlg-head .actions { display: flex; gap: 6px; }
+
+  .voice-room { flex: 1; display: flex; flex-direction: column; padding: 12px; overflow-y: auto; }
+  .voice-room .room-title { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-bottom: 12px; text-transform: uppercase; }
+
+  .participant-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .participant-card {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 12px; background: var(--paper-2); border-radius: var(--r-md);
+    position: relative; border: 1px solid var(--rule);
+  }
+  .participant-card.speaking { border-color: var(--accent); }
+  .participant-card .avatar { --size: 48px; }
+  .participant-card .name { font-size: 12px; font-weight: 500; text-align: center; }
+  .participant-card .status { font-size: 10px; color: var(--ink-3); }
+  .participant-card .controls {
+    display: none; gap: 4px; position: absolute; top: 8px; right: 8px;
+  }
+  .participant-card:hover .controls { display: flex; }
+  .participant-card .btn-sm {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--paper-3); 
+    border: none; cursor: pointer; color: var(--ink-2); display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+  }
+  .participant-card .btn-sm:hover { background: var(--paper-4); color: var(--ink-1); }
+  .participant-card .btn-sm.muted { color: #d1495b; }
+
+  .room-controls {
+    display: flex; gap: 8px; justify-content: center; padding: 16px; 
+    background: var(--paper-2); border-radius: var(--r-lg); margin-top: 12px;
+  }
+  .room-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--rule);
+    background: var(--paper-3); color: var(--ink-1); cursor: pointer; font-size: 10px;
+    transition: all 0.15s;
+  }
+  .room-btn:hover { background: var(--paper-4); border-color: var(--accent); }
+  .room-btn.active { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .room-btn.hang-up { background: #d1495b; border-color: #d1495b; color: #fff; width: auto; padding: 0 16px; }
+  .room-btn.hang-up:hover { background: #c13946; border-color: #c13946; }
+
+  .participants-list { margin-top: 16px; }
+  .participants-list-title { font-size: 11px; font-weight: 600; color: var(--ink-3); margin-bottom: 8px; }
+  .participant-item { 
+    display: flex; align-items: center; gap: 8px; padding: 8px; 
+    background: var(--paper-3); border-radius: var(--r-sm); font-size: 12px;
+  }
+  .participant-item .avatar { --size: 24px; }
+  .participant-item .info { flex: 1; }
+  .participant-item .info .name { font-weight: 500; }
+  .participant-item .info .role { font-size: 10px; color: var(--ink-3); }
+  .participant-item .icon { width: 16px; height: 16px; color: var(--ink-3); }
+
+  .empty-room { 
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    color: var(--ink-3); text-align: center;
+  }
+</style>
+  <link rel="stylesheet" href="glass.css?v=11">
+  <link rel="stylesheet" href="server-nav.css?v=2">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app app-wall">
+
+<div class="shell">
+
+  <aside class="sidebar" aria-label="Каналы сервера">
+    
+    <div class="server-header">
+      <div class="title">
+        <span class="avatar avatar--plum" style="--size:36px">СД</span>
+        <div class="info">
+          <div class="name">Серверная директория</div>
+        </div>
+        <button class="menu-btn"><i data-lucide="more-horizontal"></i></button>
+      </div>
+    </div>
+
+    <div class="channel-list">
+      <div class="channel-category">
+        <div class="channel-category-title">Текстовые</div>
+        <div class="channel-list-inner">
+          <button class="channel-item text">
+            <span class="icon"></span>
+            <span class="name">general</span>
+          </button>
+          <button class="channel-item text" aria-label="новости, 3 непрочитанных сообщения">
+            <span class="icon"></span>
+            <span class="name">новости</span>
+            <span class="channel-unread" aria-hidden="true">3</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="channel-category">
+        <div class="channel-category-title">Голос</div>
+        <div class="channel-list-inner">
+          <button class="channel-item voice active">
+            <span class="icon"><i data-lucide="volume-2"></i></span>
+            <span class="name">lounge</span>
+          </button>
+          <ul class="voice-members" aria-label="Участники комнаты lounge">
+            <li><span class="avatar speaking"><img src="assets/avatar-vlad.jpg" alt=""></span>Владимир</li>
+            <li><span class="avatar"><img src="assets/avatar-marina.jpg" alt=""></span>Марина</li>
+            <li><span class="avatar avatar--sage">АС</span>Алина Соколова</li>
+          </ul>
+          <button class="channel-item voice">
+            <span class="icon"><i data-lucide="volume-2"></i></span>
+            <span class="name">gaming</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <div class="dialog">
+    <div class="dlg-head">
+      <div class="head">
+        <div class="who">
+          <div class="name">🎤 lounge</div>
+          <div class="s" id="participants-count">3 участника в комнате</div>
+        </div>
+        <div class="actions">
+          <button class="icon-btn" title="Список участников"><i data-lucide="users"></i></button>
+          <button class="icon-btn" title="Настройки"><i data-lucide="settings"></i></button>
+          <button class="icon-btn" title="Меню"><i data-lucide="more-horizontal"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="voice-room" id="room-view">
+      
+      <!-- Пусто -->
+      <div class="empty-room" id="empty-state" style="display:none">
+        <div>
+          <i data-lucide="users-x" style="width:48px;height:48px;margin-bottom:12px"></i>
+          <div>Комната пуста</div>
+          <div style="font-size:11px;margin-top:4px">Вы первый, кто присоединился</div>
+        </div>
+      </div>
+
+      <!-- С участниками -->
+      <div id="participants-view">
+        <div class="room-title">На звонке</div>
+        <div class="participant-grid">
+
+          <div class="participant-card speaking">
+            <div class="avatar" style="--size:48px"><img src="assets/avatar-vlad.jpg" alt=""></div>
+            <div class="name">Владимир</div>
+            <div class="status">говорит…</div>
+            <div class="controls">
+              <button class="btn-sm" title="Отключить"><i data-lucide="volume-x"></i></button>
+              <button class="btn-sm muted" title="Микрофон отключен"><i data-lucide="mic-off"></i></button>
+            </div>
+          </div>
+
+          <div class="participant-card">
+            <div class="avatar" style="--size:48px"><img src="assets/avatar-marina.jpg" alt=""></div>
+            <div class="name">Марина</div>
+            <div class="status">в сети</div>
+            <div class="controls">
+              <button class="btn-sm" title="Отключить"><i data-lucide="volume-x"></i></button>
+            </div>
+          </div>
+
+          <div class="participant-card">
+            <div class="avatar avatar--sage" style="--size:48px">АС</div>
+            <div class="name">Алина Соколова</div>
+            <div class="status">в сети</div>
+            <div class="controls">
+              <button class="btn-sm" title="Отключить"><i data-lucide="volume-x"></i></button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Управление комнатой -->
+    <div style="padding: 12px;">
+      <div class="room-controls">
+        <button class="room-btn active" title="Микрофон включен"><i data-lucide="mic"></i></button>
+        <button class="room-btn active" title="Звук включен"><i data-lucide="volume-2"></i></button>
+        <button class="room-btn" title="Камера отключена"><i data-lucide="video-off"></i></button>
+        <button class="room-btn" title="Демонстрация экрана"><i data-lucide="monitor-play"></i></button>
+        <button class="room-btn hang-up" title="Завершить">Завершить</button>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="server-nav.js?v=2"></script>
+<script>
+lucide.createIcons();
+
+// Toggle room state
+document.querySelectorAll('.room-btn:not(.hang-up)').forEach(btn => {
+  btn.addEventListener('click', function() {
+    this.classList.toggle('active');
+  });
+});
+</script>
+</body>
+</html>

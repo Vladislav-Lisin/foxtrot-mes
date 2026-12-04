@@ -1,0 +1,186 @@
+/* Декоративный слой отделён от интерфейса и не перехватывает ввод. */
+:root {
+  --wave-edge: rgba(104, 87, 226, .42);
+  --wave-halo: rgba(139, 124, 239, .25);
+  --wave-accent: rgba(127, 177, 236, .38);
+}
+html.dark {
+  --wave-edge: rgba(164, 145, 255, .68);
+  --wave-halo: rgba(128, 98, 255, .28);
+  --wave-accent: rgba(87, 182, 245, .48);
+}
+html[data-wallpaper="wave"] .app-wall,
+html[data-wallpaper="wave"] body[data-theme="call"],
+html[data-wallpaper="wave"] .phone,
+html[data-wallpaper="wave"] .wp-preview { position: relative; isolation: isolate; }
+html[data-wallpaper="wave"] .app-wall::before,
+html[data-wallpaper="wave"] body[data-theme="call"]::before,
+html[data-wallpaper="wave"] .phone::before,
+html[data-wallpaper="wave"] .wp-preview::before,
+.wp-option--wave::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  width: min(64vw, 780px); aspect-ratio: 1; left: 64%; top: 50%;
+  border: 3px solid var(--wave-edge); border-radius: 48% 52% 44% 56% / 50% 43% 57% 50%;
+  box-shadow: 0 0 28px var(--wave-halo), inset 0 0 36px var(--wave-halo);
+  transform: translate(-50%, -50%) rotate(-12deg);
+  animation: foxtrot-wave 18s ease-in-out infinite alternate;
+}
+html[data-wallpaper="wave"] .app-wall::before,
+html[data-wallpaper="wave"] body[data-theme="call"]::before { position: fixed; }
+html[data-wallpaper="wave"] .phone::before,
+html[data-wallpaper="wave"] .wp-preview::before { width: 85%; }
+.wp-option--wave { isolation: isolate; }
+.wp-option--wave::before { z-index: 0; width: 55%; left: 58%; border-width: 2px; }
+.wp-option--wave .check, .wp-option--wave .lbl { z-index: 1; }
+
+/* Две полупрозрачные поверхности медленно перетекают вдоль контура. */
+html[data-wallpaper="liquid"] .app-wall,
+html[data-wallpaper="liquid"] body[data-theme="call"],
+html[data-wallpaper="liquid"] .phone,
+html[data-wallpaper="liquid"] .wp-preview { position: relative; isolation: isolate; }
+html[data-wallpaper="liquid"] .app-wall::before,
+html[data-wallpaper="liquid"] .app-wall::after,
+html[data-wallpaper="liquid"] body[data-theme="call"]::before,
+html[data-wallpaper="liquid"] body[data-theme="call"]::after,
+html[data-wallpaper="liquid"] .phone::before,
+html[data-wallpaper="liquid"] .phone::after,
+html[data-wallpaper="liquid"] .wp-preview::before,
+html[data-wallpaper="liquid"] .wp-preview::after,
+.wp-option--liquid::before,
+.wp-option--liquid::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  width: min(66vw, 800px); aspect-ratio: 1; left: 65%; top: 50%;
+  border-radius: 47% 53% 44% 56% / 54% 44% 56% 46%;
+  border: 3px solid transparent;
+  border-top-color: rgba(173, 126, 236, .60);
+  border-right-color: rgba(132, 149, 255, .22);
+  border-bottom-color: rgba(238, 161, 94, .70);
+  border-left-color: rgba(208, 131, 181, .35);
+  box-shadow: 0 8px 24px rgba(196, 119, 121, .20), inset 0 -9px 25px rgba(200, 135, 183, .15);
+  transform: translate(-50%, -50%) rotate(-15deg);
+  animation: foxtrot-liquid 15s ease-in-out infinite alternate;
+}
+html[data-wallpaper="liquid"] .app-wall::after,
+html[data-wallpaper="liquid"] body[data-theme="call"]::after,
+html[data-wallpaper="liquid"] .phone::after,
+html[data-wallpaper="liquid"] .wp-preview::after,
+.wp-option--liquid::after {
+  width: min(62vw, 744px); border-width: 9px;
+  border-top-color: rgba(157, 117, 240, .13);
+  border-right-color: rgba(133, 125, 242, .07);
+  border-bottom-color: rgba(239, 155, 77, .28);
+  border-left-color: rgba(205, 120, 185, .13);
+  filter: blur(8px); animation-duration: 21s; animation-direction: alternate-reverse;
+}
+html[data-wallpaper="liquid"] .app-wall::before,
+html[data-wallpaper="liquid"] .app-wall::after,
+html[data-wallpaper="liquid"] body[data-theme="call"]::before,
+html[data-wallpaper="liquid"] body[data-theme="call"]::after { position: fixed; }
+html[data-wallpaper="liquid"] .phone::before,
+html[data-wallpaper="liquid"] .phone::after,
+html[data-wallpaper="liquid"] .wp-preview::before,
+html[data-wallpaper="liquid"] .wp-preview::after { width: 80%; }
+.wp-option--liquid { isolation: isolate; }
+.wp-option--liquid::before, .wp-option--liquid::after { z-index: 0; width: 56%; left: 58%; }
+.wp-option--liquid::after { border-width: 4px; filter: blur(3px); }
+.wp-option--liquid .check, .wp-option--liquid .lbl { z-index: 1; }
+/* Свет распределён пятнами по жидкой кромке, без непрерывного контура. */
+html[data-wallpaper="liquid"] .app-wall::before,
+html[data-wallpaper="liquid"] body[data-theme="call"]::before,
+html[data-wallpaper="liquid"] .phone::before,
+html[data-wallpaper="liquid"] .wp-preview::before,
+.wp-option--liquid::before {
+  border: 0;
+  box-shadow: none;
+  background:
+    radial-gradient(ellipse at 19% 74%, rgba(223, 148, 74, .75), transparent 24%),
+    radial-gradient(ellipse at 49% 95%, rgba(247, 178, 80, .8), transparent 25%),
+    radial-gradient(ellipse at 83% 73%, rgba(204, 111, 82, .6), transparent 25%),
+    radial-gradient(ellipse at 50% 5%, rgba(195, 130, 93, .32), transparent 24%);
+  -webkit-mask-image: radial-gradient(ellipse, transparent 48%, #000 62%, transparent 79%);
+  mask-image: radial-gradient(ellipse, transparent 48%, #000 62%, transparent 79%);
+  filter: blur(8px);
+}
+html[data-wallpaper="liquid"] .app-wall::after,
+html[data-wallpaper="liquid"] body[data-theme="call"]::after,
+html[data-wallpaper="liquid"] .phone::after,
+html[data-wallpaper="liquid"] .wp-preview::after,
+.wp-option--liquid::after {
+  border: 0;
+  box-shadow: none;
+  background:
+    radial-gradient(ellipse at 22% 72%, rgba(246, 171, 76, .72), transparent 20%),
+    radial-gradient(ellipse at 51% 94%, rgba(255, 201, 110, .75), transparent 19%),
+    radial-gradient(ellipse at 79% 76%, rgba(226, 124, 80, .6), transparent 20%);
+  -webkit-mask-image: radial-gradient(ellipse, transparent 53%, #000 63%, transparent 73%);
+  mask-image: radial-gradient(ellipse, transparent 53%, #000 63%, transparent 73%);
+  filter: blur(3px);
+}
+/* Отдельные неровные волны деформируются независимо; сплошного кольца нет. */
+html[data-wallpaper="liquid"] .app-wall::before,
+html[data-wallpaper="liquid"] body[data-theme="call"]::before,
+html[data-wallpaper="liquid"] .phone::before,
+html[data-wallpaper="liquid"] .wp-preview::before,
+.wp-option--liquid::before {
+  background: url("assets/liquid-wave.svg?v=10") center / contain no-repeat;
+  border: 0; box-shadow: none; filter: none;
+  -webkit-mask-image: none; mask-image: none;
+  transform: translate(-50%, -50%); animation: none;
+}
+html[data-wallpaper="liquid"] .app-wall::after,
+html[data-wallpaper="liquid"] body[data-theme="call"]::after,
+html[data-wallpaper="liquid"] .phone::after,
+html[data-wallpaper="liquid"] .wp-preview::after,
+.wp-option--liquid::after { content: none; }
+@keyframes foxtrot-liquid {
+  0% { transform: translate(-50%, -50%) rotate(-15deg) scale(.97); border-radius: 47% 53% 44% 56% / 54% 44% 56% 46%; }
+  50% { transform: translate(-48%, -52%) rotate(8deg) scale(1.02); border-radius: 44% 56% 58% 42% / 48% 58% 42% 52%; }
+  100% { transform: translate(-52%, -48%) rotate(22deg) scale(.98); border-radius: 55% 45% 43% 57% / 43% 48% 52% 57%; }
+}
+@keyframes foxtrot-wave {
+  0% { transform: translate(-50%, -50%) rotate(-12deg) scale(.96); border-radius: 48% 52% 44% 56% / 50% 43% 57% 50%; }
+  50% { transform: translate(-48%, -52%) rotate(8deg) scale(1.04); border-radius: 43% 57% 53% 47% / 56% 48% 52% 44%; }
+  100% { transform: translate(-52%, -48%) rotate(24deg) scale(.98); border-radius: 55% 45% 48% 52% / 45% 56% 44% 55%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-wallpaper="wave"] .app-wall::before,
+  html[data-wallpaper="wave"] body[data-theme="call"]::before,
+  html[data-wallpaper="wave"] .phone::before,
+  html[data-wallpaper="wave"] .wp-preview::before,
+  .wp-option--wave::before,
+  html[data-wallpaper="liquid"] .app-wall::before,
+  html[data-wallpaper="liquid"] .app-wall::after,
+  html[data-wallpaper="liquid"] body[data-theme="call"]::before,
+  html[data-wallpaper="liquid"] body[data-theme="call"]::after,
+  html[data-wallpaper="liquid"] .phone::before,
+  html[data-wallpaper="liquid"] .phone::after,
+  html[data-wallpaper="liquid"] .wp-preview::before,
+  html[data-wallpaper="liquid"] .wp-preview::after,
+  .wp-option--liquid::before,
+  .wp-option--liquid::after { animation: none; }
+}
+
+/* В чате центр волны привязан к диалогу, а не к окну вместе с боковой панелью. */
+html[data-wallpaper="wave"] .app-wall::before,
+html[data-wallpaper="liquid"] .app-wall::before { content: none; }
+html[data-wallpaper="wave"] .app-wall .dialog,
+html[data-wallpaper="liquid"] .app-wall .dialog { position: relative; isolation: isolate; }
+html[data-wallpaper="wave"] .app-wall .dialog::before,
+html[data-wallpaper="liquid"] .app-wall .dialog::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  left: 50%; top: 50%; width: min(75%, 800px); aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+}
+html[data-wallpaper="liquid"] .app-wall .dialog::before {
+  background: url("assets/liquid-wave.svg?v=10") center / contain no-repeat;
+}
+html[data-wallpaper="wave"] .app-wall .dialog::before {
+  border: 3px solid var(--wave-edge); border-radius: 48% 52% 44% 56% / 50% 43% 57% 50%;
+  box-shadow: 0 0 28px var(--wave-halo), inset 0 0 36px var(--wave-halo);
+  animation: foxtrot-wave 18s ease-in-out infinite alternate;
+}
+/* В галерее достаточно статичной миниатюры: не запускаем несколько анимаций одновременно. */
+.wp-option--liquid::before, .wp-option--liquid::after, .wp-option--wave::before { content: none; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-wallpaper="wave"] .app-wall .dialog::before { animation: none; }
+}

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — вход в конференцию и ошибки</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; padding: 20px; }
+  .head { margin: 0 2px 16px; }
+  .head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .head p { margin: 3px 0 0; color: var(--ink-2); font-size: 12.5px; max-width: 700px; }
+
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 14px; }
+  .card > h3 { margin: 0 0 7px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+  .frame {
+    height: 356px; overflow: hidden; border-radius: var(--r-md);
+    border: 1px solid var(--rule); background: var(--paper-2);
+    display: flex; flex-direction: column; position: relative;
+  }
+  .center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+
+  .entry {
+    width: 100%; max-width: 286px; display: flex; flex-direction: column; gap: 11px;
+    padding: 18px; border-radius: var(--r-md);
+    background: var(--paper-3); border: 1px solid var(--rule-strong);
+  }
+  .entry .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); }
+  .entry .ic.err { background: var(--err-soft); color: var(--err); border-color: var(--err-line); }
+  .entry .ic.warn { background: var(--warn-soft); color: var(--accent); border-color: var(--accent-line); }
+  .entry h4 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
+  .entry p { margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.5; }
+  .entry .field > label { font-size: 11.5px; }
+
+  .mini-call { flex: 1; margin: 12px; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--paper-1); display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: hidden; }
+  .mini-tiles { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 0; }
+  .mini-tile { border-radius: 8px; border: 1px solid var(--rule); position: relative; overflow: hidden; background: var(--paper-4); }
+  .mini-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .mini-tile span { position: absolute; left: 6px; bottom: 5px; padding: 2px 5px; border-radius: 4px; background: rgba(251,249,243,.9); font-size: 10px; color: var(--ink-2); }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+
+<div class="head">
+  <h1>Вход в конференцию и ошибки</h1>
+  <p>Гостевой вход без регистрации, пароль, некорректная ссылка, завершённый звонок, реконнект и отказы доступа к устройствам.</p>
+</div>
+
+<div class="gallery">
+
+  <div class="card">
+    <h3>Гостевой вход · имя</h3>
+    <div class="frame">
+      <div class="center">
+        <form class="entry" onsubmit="return false">
+          <span class="ic"><i data-lucide="video"></i></span>
+          <h4>Вход в конференцию</h4>
+          <p>Созвон «Вечерний синк». Представьтесь, чтобы участники вас узнали.</p>
+          <div class="field"><label for="g1">Ваше имя</label><input class="input" id="g1" value="Алексей" maxlength="40"></div>
+          <button class="btn btn--primary btn--lg btn--block">Войти как гость</button>
+          <p style="font-size:11px;color:var(--ink-3);text-align:center">Без регистрации — только имя</p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Конференция с паролем</h3>
+    <div class="frame">
+      <div class="center">
+        <form class="entry" onsubmit="return false">
+          <span class="ic"><i data-lucide="lock"></i></span>
+          <h4>Команда Foxtrot</h4>
+          <p>Владелец защитил конференцию паролем. Введите его, чтобы присоединиться.</p>
+          <div class="field"><label for="p1">Пароль</label><input class="input" id="p1" type="password" value="secret123" autocomplete="off"></div>
+          <button class="btn btn--primary btn--lg btn--block">Присоединиться</button>
+          <div class="field-error"><i data-lucide="circle-alert"></i>Неверный пароль. Проверьте раскладку и попробуйте снова.</div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Подключение к конференции</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="empty">
+          <span class="spinner" style="width:24px;height:24px;border-width:3px"></span>
+          <div class="t1" style="margin-top:4px">Подключаемся к конференции…</div>
+          <div class="t2">Обычно это занимает пару секунд</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Неверная или истёкшая ссылка</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="entry" style="text-align:center;align-items:center">
+          <span class="ic err"><i data-lucide="link-2-off"></i></span>
+          <h4>Конференция не найдена</h4>
+          <p>Ссылка недействительна или срок её действия истёк. Попросите владельца прислать новую.</p>
+          <button class="btn btn--outline btn--block">На главную</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Конференция завершена</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="entry" style="text-align:center;align-items:center">
+          <span class="ic warn"><i data-lucide="phone-off"></i></span>
+          <h4>Звонок завершён</h4>
+          <p>Владелец закончил конференцию. Вы можете создать свою или вернуться позже.</p>
+          <button class="btn btn--outline btn--block">На главную</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>После звонка · гость</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="entry" style="text-align:center;align-items:center">
+          <span class="ic"><i data-lucide="phone-call"></i></span>
+          <h4>Спасибо, что были с нами</h4>
+          <p>Звонок для вас завершён. Создайте аккаунт Foxtrot, чтобы созваниваться снова и сохранять переписку.</p>
+          <button class="btn btn--primary btn--block">Зарегистрироваться</button>
+          <button class="btn btn--ghost btn--block">На главную</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Звонок · переподключение</h3>
+    <div class="frame">
+      <div class="mini-call">
+        <div class="banner banner--warn"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Связь прервалась — переподключаемся…</span></div>
+        <div class="mini-tiles">
+          <div class="mini-tile"><img src="assets/avatar-vlad.jpg" alt=""><span>Вы</span></div>
+          <div class="mini-tile"><img src="assets/avatar-alina.jpg" alt=""><span>Алина</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Звонок · реконнект не удался</h3>
+    <div class="frame">
+      <div class="mini-call">
+        <div class="banner banner--err"><i data-lucide="wifi-off"></i><span>Не удалось переподключиться. Проверьте сеть и войдите в звонок заново.</span></div>
+        <div class="mini-tiles">
+          <div class="mini-tile"><img src="assets/avatar-vlad.jpg" alt=""><span>Вы</span></div>
+          <div class="mini-tile"><img src="assets/avatar-alina.jpg" alt=""><span>Алина</span></div>
+        </div>
+        <div style="display:flex;gap:7px">
+          <button class="btn btn--outline btn--sm" style="flex:1;justify-content:center"><i data-lucide="refresh-cw" style="width:13px;height:13px"></i>Повторить</button>
+          <button class="btn btn--danger btn--sm" style="flex:1;justify-content:center">Выйти</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Нет доступа к микрофону</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="entry">
+          <span class="ic err"><i data-lucide="mic-off"></i></span>
+          <h4>Браузер не даёт доступ к микрофону</h4>
+          <p>Разрешите использование микрофона в настройках сайта и попробуйте снова. Пока вы можете слушать без участия.</p>
+          <div style="display:flex;gap:7px">
+            <button class="btn btn--outline btn--sm" style="flex:1;justify-content:center"><i data-lucide="refresh-cw" style="width:13px;height:13px"></i>Повторить</button>
+            <button class="btn btn--ghost btn--sm" style="flex:1;justify-content:center">Без микрофона</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Нет доступа к камере</h3>
+    <div class="frame">
+      <div class="center">
+        <div class="entry">
+          <span class="ic err"><i data-lucide="video-off"></i></span>
+          <h4>Камера недоступна</h4>
+          <p>Возможно, устройство занято другим приложением или доступ запрещён. Можно остаться с выключенной камерой.</p>
+          <div style="display:flex;gap:7px">
+            <button class="btn btn--outline btn--sm" style="flex:1;justify-content:center"><i data-lucide="refresh-cw" style="width:13px;height:13px"></i>Повторить</button>
+            <button class="btn btn--ghost btn--sm" style="flex:1;justify-content:center">Без камеры</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Демонстрация экрана недоступна</h3>
+    <div class="frame">
+      <div class="mini-call">
+        <div class="banner banner--warn"><i data-lucide="monitor-x"></i><span>Браузер не поддерживает демонстрацию экрана на этом устройстве. В Safari на iPhone она недоступна.</span></div>
+        <div class="mini-tiles">
+          <div class="mini-tile"><img src="assets/avatar-vlad.jpg" alt=""><span>Вы</span></div>
+          <div class="mini-tile"><img src="assets/avatar-denis.jpg" alt=""><span>Денис</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Конференция · пока никого</h3>
+    <div class="frame">
+      <div class="mini-call">
+        <div style="flex:1;display:flex;align-items:center;justify-content:center">
+          <div class="empty">
+            <span class="ic"><i data-lucide="users" style="width:21px;height:21px"></i></span>
+            <div class="t1">Вы первый</div>
+            <div class="t2">Пригласите участников — скопируйте ссылку на звонок.</div>
+            <button class="btn btn--outline btn--sm"><i data-lucide="link" style="width:13px;height:13px"></i>Скопировать ссылку</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot — дизайн-макет</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: var(--font-ui); background: #05070c; color: var(--text-1);
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 8px 14px; border-bottom: 1px solid var(--line);
+    background: #0a0e15; flex: none;
+  }
+  .brand { font-family: var(--font-brand); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; margin-right: 4px; }
+  nav { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: none; }
+  nav button {
+    padding: 5px 10px; border-radius: 8px; font-size: 12.5px; color: var(--text-2);
+    cursor: pointer; border: 1px solid transparent;
+  }
+  nav button:hover { color: var(--text-1); background: rgba(148,166,198,.08); }
+  nav button.on { color: var(--text-1); background: var(--accent-soft); border-color: var(--accent-line); }
+  .sizes { margin-left: auto; display: flex; gap: 4px; }
+  .sizes button {
+    padding: 5px 9px; border-radius: 8px; font-size: 12px; color: var(--text-2);
+    cursor: pointer; border: 1px solid var(--line);
+  }
+  .sizes button.on { color: var(--text-1); background: var(--glass-card); border-color: var(--line-strong); }
+  main { flex: 1; display: flex; justify-content: center; overflow: hidden; }
+  iframe {
+    border: 0; height: 100%; width: 100%;
+    transition: width .2s ease;
+    background: var(--bg-base);
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Foxtrot · макет</span>
+  <nav id="nav"></nav>
+  <div class="sizes" id="sizes">
+    <button data-w="100%" class="on">1440</button>
+    <button data-w="1024px">1024</button>
+  </div>
+</header>
+<main><iframe id="frame" src="screens/panel.html" title="Экран макета"></iframe></main>
+<script>
+  const screens = [
+    ['panel.html', 'Панель'],
+    ['panel-states.html', 'Состояния чатов'],
+    ['call.html', 'Звонок · общий канал'],
+    ['call.html?room=2', 'Звонок · комната blue'],
+    ['call-spotlight.html', 'Звонок · демонстрация'],
+    ['call-entry.html', 'Звонок · вход и ошибки'],
+    ['incoming.html', 'Входящий звонок'],
+    ['auth.html', 'Авторизация'],
+    ['settings.html', 'Настройки'],
+    ['mobile.html', 'Мобильный'],
+  ];
+  const nav = document.getElementById('nav');
+  const frame = document.getElementById('frame');
+  screens.forEach(([src, label], i) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (i === 0) b.classList.add('on');
+    b.onclick = () => {
+      frame.src = 'screens/' + src;
+      nav.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    };
+    nav.appendChild(b);
+  });
+  document.getElementById('sizes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    frame.style.width = b.dataset.w;
+    document.querySelectorAll('#sizes button').forEach(x => x.classList.toggle('on', x === b));
+  });
+</script>
+</body>
+</html>

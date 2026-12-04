@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — настройки</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; }
+
+  .scene { position: relative; height: 100vh; min-height: 660px; display: flex; flex-direction: column; overflow: hidden; }
+  .bd-shell { flex: 1; display: flex; min-height: 0; }
+  .bd-side { width: 332px; flex: none; padding: 8px 6px; background: var(--paper-1); border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 1px; }
+  .bd-dialog { flex: 1; background: var(--paper-2); }
+  .scene .scrim { position: absolute; }
+  .scene .modal { position: absolute; }
+
+  .settings { width: min(820px, 100%); height: min(620px, calc(100vh - 40px)); display: flex; flex-direction: column; }
+  .settings .top { flex: none; height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 10px 0 18px; border-bottom: 1px solid var(--rule); }
+  .settings .top h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .settings .body { flex: 1; display: flex; min-height: 0; }
+  .settings .nav { width: 204px; flex: none; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--rule); }
+  .settings .nav button {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 10px; border-radius: var(--r-sm);
+    font-size: 13px; font-weight: 500; color: var(--ink-2); text-align: left; cursor: pointer;
+  }
+  .settings .nav button:hover { background: var(--paper-2); color: var(--ink-1); }
+  .settings .nav button.on { background: var(--accent-soft); color: var(--ink-1); box-shadow: inset 2px 0 0 var(--accent); font-weight: 600; }
+  .settings .nav button .lucide { width: 16px; height: 16px; }
+  .settings .content { flex: 1; overflow-y: auto; padding: 20px 22px 24px; min-width: 0; }
+  .settings .content h3 { margin: 0 0 3px; font-size: 15px; font-weight: 700; }
+  .settings .content .sub { margin: 0 0 18px; font-size: 12.5px; color: var(--ink-2); }
+
+  .avatar-edit { display: flex; align-items: center; gap: 15px; margin-bottom: 18px; }
+  .avatar-edit .big { position: relative; }
+  .avatar-edit .big .avatar { --size: 78px; }
+  .avatar-edit .big .cam {
+    position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 8px;
+    display: grid; place-items: center; background: var(--paper-3); border: 1px solid var(--rule-strong); color: var(--ink-2); cursor: pointer;
+  }
+  .avatar-edit .big .cam:hover { background: var(--paper-2); color: var(--ink-1); }
+  .avatar-edit .acts { display: flex; gap: 7px; flex-wrap: wrap; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-grid .full { grid-column: 1 / -1; }
+  .savebar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; padding-top: 13px; border-top: 1px solid var(--rule); }
+  .savebar .note { font-size: 11.5px; color: var(--ink-3); }
+
+  .extra { padding: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; align-items: start; background: var(--paper-0); border-top: 1px solid var(--rule); }
+  .extra .panel { padding: 20px; display: flex; flex-direction: column; gap: 13px; background: var(--paper-3); border: 1px solid var(--rule-strong); border-radius: var(--r-lg); }
+  .extra h3 { margin: 0; font-size: 15px; font-weight: 700; }
+  .extra .sub { margin: -7px 0 0; font-size: 12.5px; color: var(--ink-2); }
+  .bg-preview {
+    height: 112px; border-radius: var(--r-md); border: 1px solid var(--rule);
+    background-color: var(--paper-2);
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.05'/></svg>");
+    display: grid; place-items: center; color: var(--ink-3); font-size: 12px;
+  }
+  .scale-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+  .scale-btns button {
+    min-width: 62px; height: 32px; padding: 0 11px; border-radius: var(--r-sm);
+    border: 1px solid var(--rule-strong); background: var(--paper-3); color: var(--ink-2);
+    font-size: 12.5px; font-weight: 500; cursor: pointer;
+  }
+  .scale-btns button:hover { background: var(--paper-2); color: var(--ink-1); }
+  .scale-btns button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .support-mail { display: flex; align-items: center; gap: 10px; padding: 11px; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--paper-2); }
+  .support-mail .lucide { color: var(--accent); }
+  .support-mail b { display: block; font-size: 13px; }
+  .support-mail span { font-size: 11.5px; color: var(--ink-2); }
+
+  .settings .pane { display: none; }
+  .settings .pane.on { display: block; }
+
+  .wp-preview {
+    margin-top: 10px; border: 1px solid var(--rule); border-radius: var(--r-md); overflow: hidden;
+    background-image: var(--wallpaper, url("assets/wallpaper-light.jpg"));
+    background-size: cover; background-position: center;
+  }
+  .wp-preview-head {
+    display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+    background: rgba(244, 245, 247, 0.86);
+    background: color-mix(in srgb, var(--paper-1) 86%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule);
+  }
+  .dark .wp-preview-head { background: rgba(26, 29, 34, 0.82); }
+  .wp-preview-head .n { font-weight: 600; font-size: 12.5px; color: var(--ink-1); }
+  .wp-preview-head .s { font-size: 11px; color: var(--ok); font-weight: 600; }
+  .wp-preview-body { padding: 10px; display: flex; flex-direction: column; gap: 4px; min-height: 156px; }
+  .wp-preview .bubble { font-size: 12.5px; }
+</style>
+  <link rel="stylesheet" href="glass.css?v=11">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app">
+
+<div class="scene settings-scene">
+  <header class="topbar">
+    <div class="brand"><img src="assets/fox.png" alt=""><span class="word">Foxtrot</span></div>
+    <span class="conn"><span class="dot"></span>На связи</span>
+    <span class="spacer"></span>
+    <button class="avatar" style="--size:30px" aria-label="Профиль"><img src="assets/avatar-vlad.jpg" alt=""></button>
+  </header>
+
+  <div class="bd-shell">
+    <aside class="bd-side">
+      <div class="chat-item"><span class="avatar" style="--size:40px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Алина Соколова</span><span class="time">14:18</span></span><span class="row2"><span class="preview">Позвони, когда освободишься</span></span></span></div>
+      <div class="chat-item"><span class="avatar" style="--size:40px"><img src="assets/avatar-marina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Марина Ковалёва</span><span class="time">14:32</span></span><span class="row2"><span class="preview">Посмотри, что пришло от заказчика…</span><span class="badge">3</span></span></span></div>
+    </aside>
+    <section class="bd-dialog"></section>
+  </div>
+
+  <div class="scrim"></div>
+  <div class="modal">
+    <div class="settings" role="dialog" aria-modal="true" aria-label="Настройки" style="background:var(--paper-3);border:1px solid var(--rule-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-2);overflow:hidden">
+      <div class="top">
+        <h2>Настройки</h2>
+        <span style="flex:1"></span>
+        <button class="icon-btn" aria-label="Закрыть настройки"><i data-lucide="x"></i></button>
+      </div>
+      <div class="body">
+        <nav class="nav" aria-label="Разделы настроек">
+          <button class="on" type="button" data-pane="profile"><i data-lucide="user-pen"></i>Профиль</button>
+          <button type="button" data-pane="chats"><i data-lucide="message-square"></i>Чаты</button>
+          <button type="button" data-pane="privacy"><i data-lucide="shield"></i>Приватность</button>
+          <button type="button" data-pane="support"><i data-lucide="mail-question-mark"></i>Поддержка</button>
+        </nav>
+        <div class="content">
+          <div class="pane on" data-pane-body="profile">
+          <h3>Профиль</h3>
+          <p class="sub">Как вас видят собеседники в чатах и звонках.</p>
+
+          <div class="avatar-edit">
+            <div class="big">
+              <span class="avatar"><img src="assets/avatar-vlad.jpg" alt=""></span>
+              <button class="cam" aria-label="Сменить фото профиля"><i data-lucide="camera" style="width:13px;height:13px"></i></button>
+            </div>
+            <div>
+              <div class="acts">
+                <button class="btn btn--outline btn--sm">Изменить фотографию</button>
+                <button class="btn btn--ghost btn--sm">Сбросить</button>
+              </div>
+              <p style="font-size:11.5px;color:var(--ink-3);margin:6px 0 0">PNG, JPEG, WebP или GIF. До 50 МБ.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field"><label for="s-name">Имя</label><input class="input" id="s-name" value="Владислав"></div>
+            <div class="field"><label for="s-tag">@тег</label><input class="input" id="s-tag" value="vladislav"><span class="hint">ID пользователя, виден в поиске</span></div>
+            <div class="field full"><label for="s-status">Статус</label><input class="input" id="s-status" maxlength="100" value="Работаю над Foxtrot">
+              <span class="hint">Виден рядом с вашим именем</span></div>
+            <div class="field full"><label for="s-bio">О себе</label><textarea class="input" id="s-bio" maxlength="200">Дизайн и фронтенд. Люблю спокойные интерфейсы и хорошую типографику.</textarea>
+              <span class="hint">До 200 символов, показывается в мини-профиле</span></div>
+            <div class="savebar">
+              <span class="note">Изменения сохраняются в вашем профиле</span>
+              <button class="btn btn--primary">Сохранить</button>
+            </div>
+            <div class="savebar" style="border:0;padding-top:0;margin-top:0">
+              <span class="note">Выход завершит сессию на этом устройстве</span>
+              <button class="btn btn--danger"><i data-lucide="log-out" style="width:14px;height:14px"></i>Выйти из аккаунта</button>
+            </div>
+          </div>
+          </div>
+
+          <div class="pane" data-pane-body="chats">
+            <h3>Чаты</h3>
+            <p class="sub">Фон применяется ко всем чатам, где не выбран отдельный.</p>
+
+            <div class="field"><label>Основной цвет</label></div>
+            <div class="accent-options" id="accentOptions" role="group" aria-label="Основной цвет интерфейса"></div>
+            <hr class="divider" style="margin:18px 0">
+
+            <div class="field"><label>Фон для всех чатов</label></div>
+            <div class="wp-grid" id="wpGrid"></div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:11px">
+              <button class="btn btn--outline btn--sm" type="button"><i data-lucide="image-plus" style="width:14px;height:14px"></i>Загрузить свой фон</button>
+              <button class="btn btn--ghost btn--sm" type="button" id="wpReset">Сбросить</button>
+            </div>
+            <p style="font-size:11.5px;color:var(--ink-3);margin:7px 0 0">Этот фон появится во всех чатах, где вы не выбрали свой.</p>
+
+            <hr class="divider" style="margin:18px 0">
+            <div class="field"><label>Масштаб текста сообщений</label></div>
+            <div class="scale-btns">
+              <button>Мелкий</button>
+              <button class="on">Обычный</button>
+              <button>Крупный</button>
+              <button>Очень крупный</button>
+            </div>
+
+            <hr class="divider" style="margin:18px 0">
+            <div class="field"><label>Предпросмотр</label></div>
+            <div class="wp-preview">
+              <div class="wp-preview-head">
+                <span class="avatar" style="--size:30px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span>
+                <div><div class="n">Алина Соколова</div><div class="s">в сети</div></div>
+              </div>
+              <div class="wp-preview-body">
+                <div class="date-label"><span>Сегодня</span></div>
+                <div class="msg-row"><div class="bubble bubble--theirs">Как тебе новый фон?</div></div>
+                <div class="msg-row mine"><div class="bubble bubble--mine">Отлично, стало спокойнее 👍</div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane" data-pane-body="privacy">
+            <h3>Приватность</h3>
+            <p class="sub">Кто может добавлять вас в группы без вашего подтверждения.</p>
+            <div class="field"><label>Добавление в группы</label></div>
+            <div class="seg" style="max-width:240px">
+              <button aria-pressed="false">Никто</button>
+              <button aria-pressed="true">Все</button>
+            </div>
+            <p style="font-size:11.5px;color:var(--ink-3);margin:9px 0 0">Приглашения по ссылке работают в любом случае.</p>
+            <hr class="divider" style="margin:18px 0">
+            <div class="banner banner--warn"><i data-lucide="shield-alert"></i><span>Скрытие номера и последнего визита появится в следующем обновлении.</span></div>
+          </div>
+
+          <div class="pane" data-pane-body="support">
+            <h3>Поддержка</h3>
+            <p class="sub">Ответим в течение рабочего дня.</p>
+            <div class="support-mail">
+              <i data-lucide="mail"></i>
+              <div><b>foxtrot-support@gmail.com</b><span>Напишите нам — приложим скриншот и описание проблемы.</span></div>
+            </div>
+            <hr class="divider" style="margin:18px 0">
+            <div class="field"><label>Тема обращения</label><input class="input" placeholder="Например: не работает звонок"></div>
+            <div class="field"><label>Сообщение</label><textarea class="input" placeholder="Опишите, что произошло"></textarea></div>
+            <div class="savebar" style="border:0;padding-top:2px">
+              <span class="note">Обычно отвечаем в течение дня</span>
+              <button class="btn btn--primary" type="button"><i data-lucide="send" style="width:14px;height:14px"></i>Отправить</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons();
+
+  const navBtns = document.querySelectorAll('.settings .nav button');
+  const panes = document.querySelectorAll('.settings .pane');
+
+  function showPane(name) {
+    navBtns.forEach(b => b.classList.toggle('on', b.dataset.pane === name));
+    panes.forEach(p => p.classList.toggle('on', p.dataset.paneBody === name));
+  }
+
+  navBtns.forEach(b => b.addEventListener('click', () => showPane(b.dataset.pane)));
+
+  const api = window.FoxtrotWallpapers;
+  const grid = document.getElementById('wpGrid');
+  const accentApi = window.FoxtrotAccent;
+  const accentOptions = document.getElementById('accentOptions');
+  if (accentApi && accentOptions) {
+    Object.keys(accentApi.options).forEach(id => {
+      const option = accentApi.options[id];
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'accent-option';
+      button.style.setProperty('--swatch', option.light[0]);
+      button.innerHTML = '<span class="accent-swatch" aria-hidden="true"></span><span></span>';
+      button.lastChild.textContent = option.label;
+      button.dataset.accent = id;
+      button.setAttribute('aria-pressed', String(accentApi.get() === id));
+      button.addEventListener('click', () => {
+        accentApi.set(id);
+        accentOptions.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.accent === id)));
+      });
+      accentOptions.appendChild(button);
+    });
+  }
+
+  function syncGrid() {
+    if (!api || !grid) return;
+    const current = api.get();
+    grid.querySelectorAll('.wp-option').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.id === current));
+    });
+  }
+
+  function renderGrid() {
+    if (!api || !grid) return;
+    grid.innerHTML = '';
+    const current = api.get();
+    api.options.forEach(opt => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wp-option';
+      b.dataset.id = opt.id;
+      if (opt.id === 'wave') b.classList.add('wp-option--wave');
+      if (opt.id === 'liquid') b.classList.add('wp-option--liquid');
+      b.style.backgroundImage = api.isDark() ? opt.dark : opt.light;
+      b.setAttribute('aria-pressed', String(opt.id === current));
+      b.setAttribute('aria-label', opt.label);
+
+      const check = document.createElement('span');
+      check.className = 'check';
+      check.textContent = '✓';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      lbl.textContent = opt.label;
+
+      b.append(check, lbl);
+      b.addEventListener('click', () => {
+        api.set(opt.id);
+        syncGrid();
+      });
+      grid.appendChild(b);
+    });
+  }
+
+  const reset = document.getElementById('wpReset');
+  if (reset) {
+    reset.addEventListener('click', () => {
+      if (!api) return;
+      api.set(api.options[0].id);
+      syncGrid();
+    });
+  }
+
+  renderGrid();
+
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (tab) showPane(tab);
+</script>
+</body>
+</html>

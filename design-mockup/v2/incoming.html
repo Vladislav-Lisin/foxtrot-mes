@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — входящий звонок</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; }
+
+  .scene { position: relative; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .bd-shell { flex: 1; display: flex; min-height: 0; }
+  .bd-side { width: 332px; flex: none; display: flex; flex-direction: column; gap: 1px; padding: 8px 6px; background: var(--paper-1); border-right: 1px solid var(--rule); }
+  .bd-dialog { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--paper-2); }
+  .bd-head { flex: none; min-height: 56px; display: flex; align-items: center; gap: 11px; padding: 0 14px; border-bottom: 1px solid var(--rule); }
+  .bd-head .who { line-height: 1.3; }
+  .bd-head .who .n { font-weight: 600; font-size: 14px; }
+  .bd-head .who .s { font-size: 12px; color: var(--ok); }
+  .bd-msgs { flex: 1; padding: 16px 22px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+  .bd-msgs .bubble { max-width: 60%; }
+
+  .banner-zone { position: absolute; inset: 0; z-index: var(--z-banner); display: flex; justify-content: center; align-items: flex-start; padding: 112px 16px 0; pointer-events: none; }
+
+  .incoming {
+    pointer-events: auto; position: relative;
+    width: min(430px, 100%);
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 12px 12px 14px;
+    background: var(--paper-3);
+    border: 1px solid var(--accent);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-2);
+  }
+  .incoming .info { flex: 1; min-width: 0; line-height: 1.3; }
+  .incoming .kicker { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .incoming .kicker .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .incoming .who { font-weight: 700; font-size: 14.5px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .incoming .sub { font-size: 12px; color: var(--ink-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .incoming .acts { display: flex; gap: 6px; flex: none; }
+  .incoming .acts .btn { min-height: 34px; padding: 0 11px; }
+
+  .variants-wrap { padding: 20px; border-top: 1px solid var(--rule); background: var(--paper-0); }
+  .variants-wrap > h2 { margin: 0 0 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+  .variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .var > h3 { margin: 0 0 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+  .var .zone {
+    min-height: 128px; padding: 16px; border-radius: var(--r-md);
+    border: 1px solid var(--rule); background: var(--paper-1);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .var .incoming { width: 100%; box-shadow: var(--shadow-1); }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+
+<div class="scene">
+  <header class="topbar">
+    <div class="brand"><img src="assets/fox.png" alt=""><span class="word">Foxtrot</span></div>
+    <span class="conn"><span class="dot"></span>На связи</span>
+    <span class="spacer"></span>
+    <span class="avatar" style="--size:30px"><img src="assets/avatar-vlad.jpg" alt=""></span>
+  </header>
+
+  <div class="bd-shell">
+    <aside class="bd-side">
+      <div style="padding: 4px 4px 8px"><div class="input-wrap" style="--x:0"><i data-lucide="search"></i><input class="input" style="height:32px" placeholder="Поиск" aria-label="Поиск"></div></div>
+      <div class="chat-item"><span class="avatar" style="--size:40px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Алина Соколова</span><span class="time">14:18</span></span><span class="row2"><span class="preview">Позвони, когда освободишься</span></span></span></div>
+      <div class="chat-item"><span class="avatar" style="--size:40px"><img src="assets/avatar-marina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Марина Ковалёва</span><span class="time">14:32</span></span><span class="row2"><span class="preview">Посмотри, что пришло от заказчика…</span><span class="badge">3</span></span></span></div>
+      <div class="chat-item"><span class="avatar avatar--sage" style="--size:40px">КФ</span><span class="body"><span class="row1"><span class="name">Команда Foxtrot</span><span class="time">13:57</span></span><span class="row2"><span class="preview">Денис: релиз переносим на четверг</span></span></span></div>
+    </aside>
+    <section class="bd-dialog">
+      <div class="bd-head">
+        <span class="avatar" style="--size:38px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span>
+        <div class="who"><div class="n">Алина Соколова</div><div class="s">в сети</div></div>
+      </div>
+      <div class="bd-msgs">
+        <div class="msg-row"><div class="bubble bubble--theirs">Привет! Есть минутка созвониться? Нужно обсудить правки по макету.</div></div>
+        <div class="msg-row mine"><div class="bubble bubble--mine">Да, сейчас наберу.</div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="banner-zone">
+    <div class="incoming" role="dialog" aria-label="Входящий звонок от Алины Соколовой">
+      <span class="avatar" style="--size:42px"><img src="assets/avatar-alina.jpg" alt=""></span>
+      <div class="info">
+        <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+        <div class="who">Алина Соколова</div>
+        <div class="sub">Личный звонок</div>
+      </div>
+      <div class="acts">
+        <button class="btn btn--success" aria-label="Принять звонок"><i data-lucide="phone" style="width:15px;height:15px"></i>Принять</button>
+        <button class="btn btn--outline" aria-label="Скрыть уведомление о звонке"><i data-lucide="phone-off" style="width:15px;height:15px"></i>Скрыть</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="variants-wrap">
+  <h2>Варианты состояния</h2>
+  <div class="variants">
+
+    <div class="var">
+      <h3>Принятие звонка</h3>
+      <div class="zone">
+        <div class="incoming">
+          <span class="avatar" style="--size:40px"><img src="assets/avatar-alina.jpg" alt=""></span>
+          <div class="info">
+            <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+            <div class="who">Алина Соколова</div>
+            <div class="sub">Подключаемся…</div>
+          </div>
+          <div class="acts">
+            <button class="btn btn--success" disabled aria-label="Подключение к звонку"><span class="spinner" style="width:14px;height:14px;border-width:2px;border-color:rgba(247,251,246,.4);border-top-color:#f7fbf6"></span>Принять</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="var">
+      <h3>Групповой звонок</h3>
+      <div class="zone">
+        <div class="incoming">
+          <span class="avatar avatar--sage" style="--size:40px">КФ</span>
+          <div class="info">
+            <div class="kicker"><span class="dot"></span>Входящий звонок</div>
+            <div class="who">Команда Foxtrot</div>
+            <div class="sub">Конференция · 4 участника</div>
+          </div>
+          <div class="acts">
+            <button class="btn btn--success" aria-label="Принять звонок"><i data-lucide="phone" style="width:15px;height:15px"></i>Принять</button>
+            <button class="btn btn--outline" aria-label="Скрыть уведомление о звонке"><i data-lucide="phone-off" style="width:15px;height:15px"></i>Скрыть</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="var">
+      <h3>Звонок завершён</h3>
+      <div class="zone">
+        <div class="incoming" style="border-color:var(--err)">
+          <span class="avatar" style="--size:40px"><img src="assets/avatar-alina.jpg" alt=""></span>
+          <div class="info">
+            <div class="kicker" style="color:var(--err)"><span class="dot" style="background:var(--err)"></span>Звонок завершён</div>
+            <div class="who">Алина Соколова</div>
+            <div class="sub">Уведомление закроется автоматически</div>
+          </div>
+          <div class="acts">
+            <button class="btn btn--outline" aria-label="Закрыть уведомление"><i data-lucide="x" style="width:15px;height:15px"></i>Закрыть</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

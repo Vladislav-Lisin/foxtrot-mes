@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — конференция</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<link rel="stylesheet" href="call.css?v=10">
+  <link rel="stylesheet" href="glass.css?v=11">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app" data-theme="call" data-room="2">
+
+<div class="call-shell">
+
+  <header class="call-head">
+    <div class="title">
+      <div class="n">Команда Foxtrot</div>
+      <div class="s">Конференция · 6 участников</div>
+    </div>
+    <div class="center"><span class="timer" aria-label="Длительность звонка">00:42:17</span></div>
+    <span class="conn-mini"><span class="dot"></span>Соединение стабильно</span>
+    <button class="icon-btn" data-tip="Скопировать ссылку" aria-label="Скопировать ссылку на звонок"><i data-lucide="link"></i></button>
+    <button class="icon-btn" data-tip="Полноэкранный режим" aria-label="Полноэкранный режим"><i data-lucide="maximize"></i></button>
+  </header>
+
+  <main class="stage">
+    <div class="grid">
+
+      <!-- Вы: синяя комната -->
+      <div class="tile" data-room="2">
+        <img src="assets/avatar-vlad.jpg" alt="Ваша камера">
+        <div class="top-left"><span class="room-tag" data-room="2"><span class="dot"></span>2 · Синяя</span></div>
+        <div class="bottom">
+          <span class="nameplate"><i data-lucide="mic" class="mic"></i>Владислав <span class="you">— Вы</span></span>
+        </div>
+      </div>
+
+      <!-- Алина: синяя -->
+      <div class="tile" data-room="2">
+        <img src="assets/avatar-alina.jpg" alt="Камера Алины Соколовой">
+        <div class="top-left"><span class="room-tag" data-room="2"><span class="dot"></span>2 · Синяя</span></div>
+        <div class="bottom">
+          <span class="nameplate"><i data-lucide="mic-off" class="mic off"></i>Алина Соколова</span>
+        </div>
+      </div>
+
+      <!-- Денис: зелёная, говорит -->
+      <div class="tile speaking" data-room="1">
+        <img src="assets/avatar-denis.jpg" alt="Камера Дениса Крылова">
+        <div class="top-left"><span class="room-tag" data-room="1"><span class="dot"></span>1 · Зелёная</span></div>
+        <div class="bottom">
+          <span class="nameplate">
+            <i data-lucide="mic" class="mic"></i>Денис Крылов
+            <span class="speak"><span class="dot"></span>говорит</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Тимур: красная, владелец -->
+      <div class="tile" data-room="3">
+        <img src="assets/avatar-timur.jpg" alt="Камера Тимура Ясенева">
+        <div class="top-left"><span class="room-tag" data-room="3"><span class="dot"></span>3 · Красная</span></div>
+        <div class="top-right">
+          <button class="kick-btn" data-tip="Удалить участника" aria-label="Удалить участника Тимура"><i data-lucide="user-x" style="width:14px;height:14px"></i></button>
+        </div>
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Тимур Ясенев</span></div>
+      </div>
+
+      <!-- Ольга: жёлтая, камера выключена -->
+      <div class="tile" data-room="4">
+        <div class="cam-off">
+          <span class="avatar avatar--rust" style="--size:64px">ОР</span>
+          <span class="nm">камера выключена</span>
+        </div>
+        <div class="top-left"><span class="room-tag" data-room="4"><span class="dot"></span>4 · Жёлтая</span></div>
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic-off" class="mic off"></i>Ольга Романцева</span></div>
+      </div>
+
+      <!-- Марина: общий канал, камера выключена -->
+      <div class="tile" data-room="0">
+        <div class="cam-off">
+          <span class="avatar avatar--teal" style="--size:64px">МК</span>
+          <span class="nm">камера выключена</span>
+        </div>
+        <div class="top-left"><span class="room-tag" data-room="0"><span class="dot"></span>0 · Общий</span></div>
+        <div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic"></i>Марина Ковалёва</span></div>
+      </div>
+
+    </div>
+  </main>
+
+  <div class="dock-wrap">
+    <div class="dock" role="toolbar" aria-label="Управление звонком">
+
+      <button class="dock-btn on" data-tip="Микрофон включён" aria-label="Выключить микрофон" aria-pressed="true"><i data-lucide="mic"></i></button>
+      <button class="dock-btn" data-tip="Режим наушников" aria-label="Включить режим наушников" aria-pressed="false"><i data-lucide="headphones"></i></button>
+      <button class="dock-btn" data-tip="Камера выключена" aria-label="Включить камеру"><i data-lucide="video-off"></i></button>
+      <button class="dock-btn" data-tip="Демонстрация экрана" aria-label="Начать демонстрацию экрана"><i data-lucide="monitor-up"></i></button>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <span class="my-room">Комната: <b>Синяя</b></span>
+      <div class="room-pick" role="group" aria-label="Цветовая комната">
+        <button class="room-btn" data-room="0" aria-pressed="false" data-tip="Общий канал" aria-label="Комната 0 — Общий канал"><span>0</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="1" aria-pressed="false" data-tip="Зелёная комната" aria-label="Комната 1 — Зелёная"><span>1</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="2" aria-pressed="true" data-tip="Синяя комната" aria-label="Комната 2 — Синяя"><span>2</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="3" aria-pressed="false" data-tip="Красная комната" aria-label="Комната 3 — Красная"><span>3</span><span class="dot"></span></button>
+        <button class="room-btn" data-room="4" aria-pressed="false" data-tip="Жёлтая комната" aria-label="Комната 4 — Жёлтая"><span>4</span><span class="dot"></span></button>
+      </div>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <button class="dock-btn" data-tip="Выйти из звонка" aria-label="Выйти из звонка"><i data-lucide="phone-off"></i></button>
+      <button class="dock-btn end" aria-label="Завершить звонок для всех"><i data-lucide="phone-off" style="width:16px;height:16px"></i>Завершить</button>
+
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons();
+  const names = { "0": "Общий канал", "1": "Зелёная", "2": "Синяя", "3": "Красная", "4": "Жёлтая" };
+  const room = new URLSearchParams(location.search).get('room') ?? '2';
+  document.body.dataset.room = room;
+  document.querySelectorAll('.room-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.room === room)));
+  const my = document.querySelector('.my-room b');
+  if (my) my.textContent = names[room];
+</script>
+</body>
+</html>

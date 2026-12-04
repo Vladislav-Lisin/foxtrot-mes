@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — настройки сервера</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 44px 24px 56px; }
+
+  .brand-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .brand-head img { width: 40px; height: 40px; }
+  .brand-head .word { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead-line { font-size: 14px; color: var(--ink-2); margin: 0 0 30px; max-width: 520px; line-height: 1.55; }
+
+  .tabs { display: flex; gap: 8px; margin-bottom: 24px; border-bottom: 1px solid var(--rule); }
+  .tabs button {
+    padding: 10px 14px; border: none; background: none; color: var(--ink-2); 
+    font-size: 13px; font-weight: 500; cursor: pointer; position: relative;
+    transition: color 0.15s;
+  }
+  .tabs button:hover { color: var(--ink-1); }
+  .tabs button.active {
+    color: var(--ink-1);
+    font-weight: 600;
+  }
+  .tabs button.active::after {
+    content: ''; position: absolute; bottom: -1px; left: 0; right: 0; 
+    height: 2px; background: var(--accent);
+  }
+
+  .content { display: flex; flex-direction: column; gap: 24px; }
+
+  .section { 
+    padding: 20px; background: var(--paper-3); 
+    border: 1px solid var(--rule-strong); border-radius: var(--r-lg);
+  }
+  .section h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
+  .section .sub { margin: 0 0 16px; font-size: 12px; color: var(--ink-2); }
+
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 4px; }
+  .field input, .field select, .field textarea { 
+    width: 100%; padding: 8px 10px; border: 1px solid var(--rule); 
+    border-radius: var(--r-sm); background: var(--paper-2); font-family: inherit;
+  }
+  .field textarea { resize: vertical; min-height: 80px; }
+
+  .server-preview { 
+    display: flex; gap: 16px; align-items: flex-start; padding: 16px;
+    background: var(--paper-2); border-radius: var(--r-md);
+  }
+  .server-preview .avatar { --size: 72px; flex: none; }
+  .server-preview .info { flex: 1; }
+  .server-preview .info .name { font-weight: 600; font-size: 14px; }
+  .server-preview .info .type { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+  .server-preview .info .members { font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+
+  .buttons { display: flex; gap: 8px; }
+  .buttons button { flex: 1; }
+
+  .invite-box { 
+    padding: 12px; background: var(--paper-2); border-radius: var(--r-md);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .invite-box .link { 
+    flex: 1; padding: 6px 8px; background: var(--paper-3); border-radius: 4px;
+    font-size: 11px; word-break: break-all; color: var(--accent); font-family: monospace;
+  }
+  .invite-box button { width: 32px; height: 32px; padding: 0; }
+
+  .members-list { display: flex; flex-direction: column; gap: 8px; }
+  .member-item { 
+    display: flex; align-items: center; gap: 10px; padding: 10px;
+    background: var(--paper-2); border-radius: var(--r-sm);
+  }
+  .member-item .avatar { --size: 32px; flex: none; }
+  .member-item .info { flex: 1; }
+  .member-item .info .name { font-weight: 500; font-size: 12px; }
+  .member-item .info .role { font-size: 10px; color: var(--ink-3); margin-top: 1px; }
+  .member-item .menu button { width: 24px; height: 24px; padding: 0; }
+
+  .danger-zone { border: 1px solid #d1495b; }
+  .danger-zone h3 { color: #d1495b; }
+  .danger-zone .btn--danger { background: #d1495b; color: #fff; border: none; }
+  .danger-zone .btn--danger:hover { background: #c13946; }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .perms-table {
+    width: 100%; border-collapse: collapse;
+    font-size: 12px;
+  }
+  .perms-table th, .perms-table td { padding: 10px; text-align: left; border-bottom: 1px solid var(--rule); }
+  .perms-table th { background: var(--paper-2); font-weight: 600; }
+  .perms-table td { background: var(--paper-2); }
+  .perms-table .perm { text-align: center; }
+  .perms-table .ok { color: var(--ok); font-weight: 600; }
+  .perms-table .denied { color: #d1495b; }
+</style>
+  <script src="theme.js?v=8"></script>
+</head>
+<body class="app">
+<div class="wrap">
+
+  <div class="brand-head">
+    <img src="assets/fox.png" alt="" style="width:64px;height:64px">
+    <span class="word">Foxtrot</span>
+  </div>
+  <p class="lead-line">Полное управление сервером: основные параметры, участники, приглашения и удаление.</p>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab(this, 'general')">Основное</button>
+    <button class="tab-btn" onclick="switchTab(this, 'members')">Участники (15)</button>
+    <button class="tab-btn" onclick="switchTab(this, 'invite')">Приглашение</button>
+    <button class="tab-btn" onclick="switchTab(this, 'audit')">Журнал событий</button>
+  </div>
+
+  <div class="content">
+
+    <!-- Основные настройки -->
+    <div class="tab-content active" id="tab-general">
+      
+      <div class="section">
+        <h3>Основные параметры</h3>
+        <p class="sub">Измените имя, описание и тип доступа к серверу.</p>
+
+        <div class="server-preview">
+          <span class="avatar avatar--plum" style="--size:72px">СД</span>
+          <div class="info">
+            <div class="name">Серверная директория</div>
+            <div class="type">🔓 Открытый сервер</div>
+            <div class="members">15 участников, 4 канала</div>
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 16px;">
+          <label for="server-name">Имя сервера</label>
+          <input type="text" id="server-name" value="Серверная директория" placeholder="Введите имя…">
+        </div>
+
+        <div class="field">
+          <label for="server-desc">Описание</label>
+          <textarea id="server-desc" placeholder="Описание сервера…">Приватный сервер для команды разработки и дизайна. Обсуждаем проекты, делимся идеями и координируем работу.</textarea>
+        </div>
+
+        <div class="field">
+          <label for="server-type">Тип сервера</label>
+          <select id="server-type">
+            <option selected>🔓 Открытый (любой может присоединиться)</option>
+            <option>🔒 Закрытый (только по приглашению)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="server-category">Категория</label>
+          <select id="server-category">
+            <option selected>Команда</option>
+            <option>Сообщество</option>
+            <option>Проект</option>
+            <option>Учёба</option>
+            <option>Игры</option>
+          </select>
+        </div>
+
+        <div class="buttons">
+          <button class="btn btn--secondary">Отменить</button>
+          <button class="btn btn--primary">Сохранить</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Участники -->
+    <div class="tab-content" id="tab-members">
+      
+      <div class="section">
+        <h3>Участники сервера</h3>
+        <p class="sub">Просмотр и управление участниками. Измените их роли или удалите.</p>
+
+        <div class="members-list">
+          <div class="member-item">
+            <span class="avatar" style="--size:32px"><img src="assets/avatar-vlad.jpg" alt=""></span>
+            <div class="info">
+              <div class="name">Владимир</div>
+              <div class="role">👑 Владелец</div>
+            </div>
+            <button class="icon-btn" style="width:24px;height:24px"><i data-lucide="more-vertical"></i></button>
+          </div>
+
+          <div class="member-item">
+            <span class="avatar" style="--size:32px"><img src="assets/avatar-marina.jpg" alt=""></span>
+            <div class="info">
+              <div class="name">Марина Ковалёва</div>
+              <div class="role">🛡️ Модератор</div>
+            </div>
+            <button class="icon-btn" style="width:24px;height:24px"><i data-lucide="more-vertical"></i></button>
+          </div>
+
+          <div class="member-item">
+            <span class="avatar" style="--size:32px"><img src="assets/avatar-alina.jpg" alt=""></span>
+            <div class="info">
+              <div class="name">Алина Соколова</div>
+              <div class="role">👤 Участник</div>
+            </div>
+            <button class="icon-btn" style="width:24px;height:24px"><i data-lucide="more-vertical"></i></button>
+          </div>
+
+          <div class="member-item">
+            <span class="avatar avatar--sage" style="--size:32px">ДБ</span>
+            <div class="info">
+              <div class="name">Денис Больший</div>
+              <div class="role">👤 Участник</div>
+            </div>
+            <button class="icon-btn" style="width:24px;height:24px"><i data-lucide="more-vertical"></i></button>
+          </div>
+        </div>
+
+        <div style="margin-top: 16px; padding: 12px; background: var(--paper-2); border-radius: var(--r-sm); font-size: 12px; color: var(--ink-2);">
+          <i data-lucide="info" style="width:14px;height:14px;margin-right:4px"></i>
+          Показаны первые 4 из 15 участников. <a href="#" style="color:var(--accent)">Показать всех</a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Приглашение -->
+    <div class="tab-content" id="tab-invite">
+      
+      <div class="section">
+        <h3>Пригласить участников</h3>
+        <p class="sub">Поделитесь ссылкой для приглашения или создайте новую.</p>
+
+        <div class="field" style="margin-bottom: 20px;">
+          <label>Ссылка для приглашения</label>
+          <div class="invite-box">
+            <div class="link">https://foxtrot.space/invite/5b7k9m2x</div>
+            <button class="icon-btn" title="Скопировать"><i data-lucide="copy"></i></button>
+          </div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:6px">Не делитесь ссылкой с неизвестными людьми</div>
+        </div>
+
+        <div class="field">
+          <label>Параметры приглашения</label>
+          <div style="display:flex;gap:8px;flex-direction:column">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:400">
+              <input type="checkbox" checked>
+              <span>Использовать временное приглашение</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:400">
+              <input type="checkbox" checked>
+              <span>Ограничить количество использований</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="invite-uses">Максимум использований</label>
+          <input type="number" id="invite-uses" value="5" min="1">
+        </div>
+
+        <div class="field">
+          <label for="invite-expire">Истечение</label>
+          <select id="invite-expire">
+            <option>30 минут</option>
+            <option>1 час</option>
+            <option selected>1 день</option>
+            <option>7 дней</option>
+            <option>Не истекает</option>
+          </select>
+        </div>
+
+        <div class="buttons">
+          <button class="btn btn--secondary">Отмена</button>
+          <button class="btn btn--primary">Создать ссылку</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h3>Активные приглашения</h3>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="padding:10px;background:var(--paper-2);border-radius:var(--r-sm);display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:12px;font-weight:500">Ссылка 5b7k9m2x</div>
+              <div style="font-size:10px;color:var(--ink-3)">3/5 использований · Истекает завтра</div>
+            </div>
+            <button class="icon-btn" style="width:24px;height:24px" title="Удалить"><i data-lucide="trash-2"></i></button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Журнал -->
+    <div class="tab-content" id="tab-audit">
+      
+      <div class="section">
+        <h3>Журнал событий</h3>
+        <p class="sub">История изменений на сервере. Показаны последние события.</p>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="padding:10px;background:var(--paper-2);border-radius:var(--r-sm)">
+            <div style="display:flex;justify-content:space-between">
+              <div style="font-size:12px;font-weight:500">Марина создала канал «закрытый»</div>
+              <div style="font-size:10px;color:var(--ink-3)">сегодня 14:28</div>
+            </div>
+          </div>
+          <div style="padding:10px;background:var(--paper-2);border-radius:var(--r-sm)">
+            <div style="display:flex;justify-content:space-between">
+              <div style="font-size:12px;font-weight:500">Владимир пригласил Денига</div>
+              <div style="font-size:10px;color:var(--ink-3)">сегодня 10:15</div>
+            </div>
+          </div>
+          <div style="padding:10px;background:var(--paper-2);border-radius:var(--r-sm)">
+            <div style="display:flex;justify-content:space-between">
+              <div style="font-size:12px;font-weight:500">Создан канал #general</div>
+              <div style="font-size:10px;color:var(--ink-3)">3 дня назад</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Опасная зона -->
+    <div class="section danger-zone">
+      <h3>Опасная зона</h3>
+      <p class="sub">Неотменяемые действия. Будьте осторожны.</p>
+
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:500;margin-bottom:8px">Удалить сервер</div>
+        <div style="font-size:11px;color:var(--ink-2);margin-bottom:12px">Это действие невозможно отменить. Все данные будут удалены навсегда.</div>
+        <button class="btn btn--danger">Удалить сервер</button>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+lucide.createIcons();
+
+function switchTab(btn, tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  
+  btn.classList.add('active');
+  document.getElementById('tab-' + tabId).classList.add('active');
+}
+</script>
+</body>
+</html>

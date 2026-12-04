@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — макет</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: var(--font-ui); background: #131519; color: var(--ink-1); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: #f4f5f7; border-bottom: 1px solid #dde1e6; flex: none; }
+  .brand { display: flex; align-items: center; gap: 8px; margin-right: 2px; }
+  .brand img { width: 22px; height: 22px; }
+  .brand span { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+  nav { display: flex; gap: 3px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: none; padding: 5px 9px; border-radius: 7px; font-size: 12.5px; color: #5a6472; cursor: pointer; border: 1px solid transparent; background: none; font-family: inherit; }
+  nav button:hover { color: #171a1f; background: rgba(23,26,31,.05); }
+  nav button.on { color: #171a1f; background: #ffffff; border-color: #c9cfd7; font-weight: 600; }
+  .theme { flex: none; padding: 5px 9px; border-radius: 7px; font-size: 11.5px; font-family: inherit; color: #5a6472; border: 1px solid #c9cfd7; background: #ffffff; cursor: pointer; }
+  .theme.on { color: #f7fafd; background: #2f6ba6; border-color: #2f6ba6; }
+  .dark .theme { color: #a6aeba; background: #21252b; border-color: #3a414a; }
+  .dark .theme.on { color: #0c1620; background: #7fb2dd; border-color: #7fb2dd; }
+  .dark header { background: #1a1d22; border-color: #2c3138; }
+  .dark .brand span { color: #e9ecf1; }
+  .dark nav button { color: #a6aeba; }
+  .dark nav button:hover { color: #e9ecf1; background: rgba(233, 236, 241, 0.06); }
+  .dark nav button.on { color: #e9ecf1; background: #21252b; border-color: #3a414a; }
+  .dark .sizes button { color: #a6aeba; background: #21252b; border-color: #3a414a; }
+  .sizes { display: flex; gap: 3px; flex: none; }
+  .sizes button { padding: 5px 8px; border-radius: 7px; font-size: 11.5px; color: #5a6472; cursor: pointer; border: 1px solid #c9cfd7; background: #ffffff; font-family: inherit; }
+  .sizes button.on { color: #f7fafd; background: #2f6ba6; border-color: #2f6ba6; }
+  main { flex: 1; display: flex; justify-content: center; overflow: hidden; }
+  iframe { border: 0; height: 100%; width: 100%; background: #e9ebee; transition: width .2s ease; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="assets/fox.png" alt=""><span>Foxtrot · v2</span></div>
+  <nav id="nav"></nav>
+  <button id="theme" class="theme" type="button">Тёмная тема</button>
+  <div class="sizes" id="sizes">
+    <button data-w="100%" class="on">1440</button>
+    <button data-w="1024px">1024</button>
+  </div>
+</header>
+<main><iframe id="frame" src="panel.html" title="Экран макета"></iframe></main>
+<script>
+  const screens = [
+    ['panel.html', 'Панель'],
+    ['panel.html?profile=1', 'Профиль и медиа'],
+    ['panel.html?menu=1', 'Меню чата'],
+    ['panel.html?emoji=1', 'Эмодзи'],
+    ['states.html', 'Состояния'],
+    ['call.html', 'Звонок · синяя'],
+    ['call.html?room=1', 'Звонок · зелёная'],
+    ['call-spotlight.html', 'Демонстрация'],
+    ['call-entry.html', 'Вход и ошибки'],
+    ['incoming.html', 'Входящий звонок'],
+    ['auth.html', 'Авторизация'],
+    ['settings.html', 'Настройки'],
+    ['settings.html?tab=chats', 'Обои чатов'],
+    ['mobile.html', 'Мобильный'],
+    ['server-create.html', 'Создание сервера'],
+    ['server.html', 'Сервер · каналы'],
+    ['server.html?view=servers', 'Мои серверы'],
+    ['server-channels.html', 'Управление каналом'],
+    ['server-voice.html', 'Голосовая комната'],
+    ['server-roles.html', 'Роли и права'],
+    ['server-settings.html', 'Настройки сервера'],
+  ];
+  const nav = document.getElementById('nav');
+  const frame = document.getElementById('frame');
+  let dark = false;
+  const setSrc = () => {
+    const url = new URL(frame.src, location.href);
+    if (dark) url.searchParams.set('theme', 'dark');
+    else url.searchParams.delete('theme');
+    frame.src = url.pathname.split('/').pop() + url.search;
+  };
+  document.getElementById('theme').addEventListener('click', () => {
+    dark = !dark;
+    document.documentElement.classList.toggle('dark', dark);
+    const btn = document.getElementById('theme');
+    btn.classList.toggle('on', dark);
+    btn.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
+    setSrc();
+  });
+  screens.forEach(([src, label], i) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (i === 0) b.classList.add('on');
+    b.onclick = () => {
+      frame.src = src;
+      setSrc();
+      nav.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    };
+    nav.appendChild(b);
+  });
+  document.getElementById('sizes').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    frame.style.width = b.dataset.w;
+    document.querySelectorAll('#sizes button').forEach(x => x.classList.toggle('on', x === b));
+  });
+</script>
+</body>
+</html>

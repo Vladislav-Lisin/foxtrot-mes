@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot — авторизация</title>
+<link rel="stylesheet" href="../tokens.css?v=2">
+<link rel="stylesheet" href="../mock.css?v=2">
+<style>
+  body { min-height: 100vh; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 40px 20px 56px; }
+
+  .brand-head { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 30px; text-align: center; }
+  .brand-head .mark {
+    width: 44px; height: 44px; border-radius: 13px;
+    background: linear-gradient(140deg, var(--accent-strong), var(--accent-pressed));
+    display: grid; place-items: center;
+    font-family: var(--font-brand); font-weight: 700; font-size: 25px; color: #fff;
+    box-shadow: 0 6px 20px rgba(91, 141, 239, 0.3);
+  }
+  .brand-head h1 { margin: 0; font-family: var(--font-brand); font-size: 34px; font-weight: 700; letter-spacing: .015em; }
+  .brand-head p { margin: 0; font-size: 13.5px; color: var(--text-2); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+  .auth-card {
+    padding: 24px; border-radius: 20px;
+    display: flex; flex-direction: column; gap: 14px;
+    box-shadow: var(--shadow-1);
+  }
+  .auth-card h2 { margin: 0; font-size: 18px; font-weight: 650; }
+  .auth-card .lead { margin: -6px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+  .auth-card .foot { font-size: 12.5px; color: var(--text-2); text-align: center; margin-top: 2px; }
+  .auth-card .foot button { color: var(--accent-strong); font-weight: 550; cursor: pointer; }
+  .auth-card .foot button:hover { text-decoration: underline; }
+
+  .pw-wrap { position: relative; }
+  .pw-wrap .input { padding-right: 38px; }
+  .pw-wrap .eye {
+    position: absolute; right: 6px; top: 50%; translate: 0 -50%;
+    width: 28px; height: 28px; display: grid; place-items: center;
+    color: var(--text-3); cursor: pointer; border-radius: 8px;
+  }
+  .pw-wrap .eye:hover { color: var(--text-1); background: rgba(148,166,198,.1); }
+
+  .code-input {
+    height: 52px; text-align: center;
+    font-size: 24px; font-weight: 600; letter-spacing: .5em; padding-left: .5em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .resend { display: flex; justify-content: center; }
+  .resend button { font-size: 12.5px; color: var(--accent-strong); font-weight: 550; cursor: pointer; }
+  .resend button[disabled] { color: var(--text-3); cursor: default; }
+
+  .inline-info { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--text-2); padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: rgba(148,166,198,.05); }
+  .inline-info .lucide { width: 14px; height: 14px; margin-top: 1px; flex: none; }
+
+  .lucide { width: 18px; height: 18px; }
+  .btn .lucide { width: 16px; height: 16px; }
+</style>
+</head>
+<body class="app-bg">
+<div class="wrap">
+
+  <div class="brand-head">
+    <span class="mark">F</span>
+    <h1>Foxtrot</h1>
+    <p>Приватный мессенджер с видеосвязью</p>
+  </div>
+
+  <div class="cards">
+
+    <!-- Вход -->
+    <form class="auth-card glass" onsubmit="return false">
+      <h2>Вход в аккаунт</h2>
+      <p class="lead">Продолжите переписку и звонки с того места, где остановились.</p>
+      <div class="field">
+        <label for="l-email">Email</label>
+        <input class="input" id="l-email" type="email" placeholder="you@example.com" value="vlad@foxtrot.dev" autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="l-pass">Пароль</label>
+        <div class="pw-wrap">
+          <input class="input" id="l-pass" type="password" value="password123" autocomplete="current-password">
+          <button type="button" class="eye" aria-label="Показать пароль"><i data-lucide="eye"></i></button>
+        </div>
+      </div>
+      <div class="field-error"><i data-lucide="circle-alert"></i>Неверный email или пароль. Проверьте данные и попробуйте снова.</div>
+      <button class="btn btn--primary btn--block btn--lg" type="submit">Войти</button>
+      <div class="foot">Нет аккаунта? <button type="button">Создать</button></div>
+    </form>
+
+    <!-- Регистрация -->
+    <form class="auth-card glass" onsubmit="return false">
+      <h2>Создать аккаунт</h2>
+      <p class="lead">Имя видно собеседникам, @тег помогает найти вас в поиске.</p>
+      <div class="field">
+        <label for="r-name">Имя пользователя</label>
+        <input class="input" id="r-name" placeholder="Минимум 3 символа" value="vlad">
+      </div>
+      <div class="field">
+        <label for="r-email">Email</label>
+        <input class="input" id="r-email" type="email" placeholder="you@example.com" value="vlad@foxtrot.dev">
+      </div>
+      <div class="field">
+        <label for="r-pass">Пароль</label>
+        <input class="input" id="r-pass" type="password" placeholder="Минимум 8 символов" value="password123">
+      </div>
+      <div class="field">
+        <label for="r-pass2">Повторите пароль</label>
+        <input class="input" id="r-pass2" type="password" value="password123">
+      </div>
+      <button class="btn btn--primary btn--block btn--lg" type="submit">Создать аккаунт</button>
+      <p class="lead" style="text-align:center;margin:0">Пришлём код на почту для подтверждения</p>
+      <div class="foot">Уже есть аккаунт? <button type="button">Войти</button></div>
+    </form>
+
+    <!-- Подтверждение кода -->
+    <form class="auth-card glass" onsubmit="return false">
+      <h2>Подтвердите почту</h2>
+      <p class="lead">Мы отправили шестизначный код на <b style="color:var(--text-1)">v•••@foxtrot.dev</b>. Введите его, чтобы завершить регистрацию.</p>
+      <div class="field">
+        <label for="code">Код из письма</label>
+        <input class="input code-input" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" value="482913">
+      </div>
+      <button class="btn btn--primary btn--block btn--lg" type="submit">Подтвердить</button>
+      <div class="resend"><button type="button" disabled>Отправить снова через 42 с</button></div>
+      <div class="inline-info"><i data-lucide="mail-check"></i><span>Письмо может прийти в «Спам». Код действует 10 минут.</span></div>
+      <div class="foot"><button type="button">Изменить данные</button></div>
+    </form>
+
+    <!-- Вход выполняется -->
+    <form class="auth-card glass" onsubmit="return false">
+      <h2>Вход в аккаунт</h2>
+      <p class="lead">Проверяем данные и восстанавливаем сессию.</p>
+      <div class="field">
+        <label for="l2-email">Email</label>
+        <input class="input" id="l2-email" type="email" value="vlad@foxtrot.dev" disabled>
+      </div>
+      <div class="field">
+        <label for="l2-pass">Пароль</label>
+        <input class="input" id="l2-pass" type="password" value="password123" disabled>
+      </div>
+      <button class="btn btn--primary btn--block btn--lg" type="button" disabled>
+        <span class="spinner" style="width:16px;height:16px;border-width:2px;border-top-color:var(--on-accent)"></span>
+        Вход…
+      </button>
+      <div class="foot" style="color:var(--text-3)">Не закрывайте страницу</div>
+    </form>
+
+  </div>
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>

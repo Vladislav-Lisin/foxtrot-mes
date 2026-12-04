@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foxtrot v2 — мобильные экраны</title>
+<link rel="stylesheet" href="tokens.css?v=10">
+<link rel="stylesheet" href="ui.css?v=10">
+<link rel="stylesheet" href="call.css?v=10">
+<style>
+  body { min-height: 100vh; padding: 24px 20px 40px; }
+  .head { margin: 0 2px 18px; }
+  .head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+  .head p { margin: 3px 0 0; color: var(--ink-2); font-size: 12.5px; max-width: 840px; }
+
+  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .case > h3 { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+  .phone {
+    width: 390px; height: 800px; max-width: 100%; position: relative;
+    border-radius: 28px; overflow: hidden;
+    border: 1px solid var(--rule-strong);
+    background-color: var(--paper-0);
+    background-image: var(--wallpaper, url("assets/wallpaper-light.jpg"));
+    background-size: cover; background-position: center;
+    box-shadow: 0 16px 48px rgba(35, 30, 20, 0.18);
+    display: flex; flex-direction: column;
+  }
+  .safe-top { height: 24px; flex: none; }
+  .safe-bottom { height: 16px; flex: none; }
+
+  .m-top { flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 8px; background: rgba(244, 245, 247, 0.88); background: color-mix(in srgb, var(--paper-1) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); }
+  .dark .m-top { background: rgba(26, 29, 34, 0.82); background: color-mix(in srgb, var(--paper-1) 82%, transparent); }
+  .m-top .brand { gap: 7px; }
+  .m-top .brand img { width: 24px; height: 24px; }
+  .m-top .brand .word { font-size: 17px; }
+  .m-top .sp { flex: 1; }
+  .m-conn { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-3); }
+
+  .m-dialog { flex: 1; display: flex; flex-direction: column; min-height: 0; background: transparent; }
+  .m-head {
+    flex: none; min-height: 56px; display: flex; align-items: center; gap: 8px;
+    padding: 6px; border-bottom: 1px solid var(--rule);
+    background: rgba(244, 245, 247, 0.88);
+    background: color-mix(in srgb, var(--paper-1) 88%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .dark .m-head { background: rgba(26, 29, 34, 0.82); background: color-mix(in srgb, var(--paper-1) 82%, transparent); }
+  .m-head .who { flex: 1; min-width: 0; line-height: 1.25; }
+  .m-head .who .n { font-weight: 700; font-size: 14px; color: var(--ink-1); }
+  .m-head .who .s {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 2px;
+    padding: 1px 7px; border-radius: 999px;
+    background: var(--ok-soft); color: var(--ok-ink);
+    font-size: 10.5px; font-weight: 600;
+  }
+  .m-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.m-msgs { flex: 1; overflow: hidden; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 3px; background: transparent; }
+  .m-msgs .bubble { max-width: 88%; font-size: 13px; }
+  .m-composer { position: relative; flex: none; padding: 6px 8px 10px; background: transparent; border-top: 0; display: flex; align-items: center; gap: 5px; }
+  .m-composer .fake { flex: 1; min-height: 36px; display: flex; align-items: center; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--paper-3); color: var(--ink-2); font-size: 13px; }
+  .m-composer input.fake { display: block; min-width: 0; outline: none; }
+  .m-composer .icon-btn { border-radius: 50%; background: var(--paper-3); border: 1px solid var(--rule); }
+  .m-send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
+  .m-composer .emoji-pop { left: 6px; right: 6px; width: auto; bottom: calc(100% + 6px); }
+  .m-composer .emoji-grid { grid-template-columns: repeat(7, 1fr); max-height: 190px; }
+  .m-composer .emoji-grid button { font-size: 18px; }
+
+  .drawer { position: absolute; inset: 0; z-index: 5; }
+  .drawer .scrim { position: absolute; inset: 0; background: rgba(28, 24, 16, 0.4); }
+  .drawer .sheet {
+    position: absolute; inset: 0 auto 0 0; width: 86%; z-index: 50;
+    background: var(--paper-1); border-right: 1px solid var(--rule-strong);
+    display: flex; flex-direction: column; box-shadow: var(--shadow-2);
+  }
+  .drawer .sheet-top { flex: none; height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 14px; border-bottom: 1px solid var(--rule); }
+  .drawer .sheet-top .t { font-weight: 700; font-size: 14px; }
+  .drawer .body { flex: 1; overflow-y: auto; padding: 8px 6px; }
+  .drawer .input { height: 32px; }
+
+  /* Звонок */
+  .m-call { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--paper-0); }
+  .m-call-head { flex: none; height: 46px; display: flex; align-items: center; gap: 7px; padding: 0 8px; background: var(--paper-1); border-bottom: 1px solid var(--rule); }
+  .m-call-head .n { font-weight: 700; font-size: 13px; color: var(--ink-1); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-call-head .s { font-size: 10.5px; font-weight: 500; color: var(--ink-2); }
+  .m-call-head .timer { margin-left: auto; font-size: 12px; padding: 2px 8px; }
+  .m-stage { flex: 1; min-height: 0; padding: 6px; display: flex; flex-direction: column; gap: 6px; background: var(--paper-2); }
+  .m-strip { flex: none; display: flex; gap: 5px; overflow-x: auto; }
+  .m-strip .tile { width: 88px; height: 60px; flex: none; border-radius: 7px; }
+  .m-strip .nameplate { font-size: 9.5px; padding: 2px 5px; }
+  .m-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+  .m-grid .tile { border-radius: 9px; }
+  .m-dock-wrap { flex: none; padding: 6px 8px; }
+  .m-dock { display: flex; flex-direction: column; gap: 5px; padding: 6px; border-radius: 12px; background: var(--paper-3); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-2); }
+  .m-dock .row1 { display: flex; justify-content: center; }
+  .m-dock .row2 { display: flex; justify-content: center; align-items: center; gap: 3px; }
+  .m-dock .room-pick { width: 100%; justify-content: center; }
+  .m-dock .room-btn { flex: 1; height: 38px; }
+  .m-dock .my-room, .m-dock .sep { display: none; }
+  .m-dock .dock-btn { width: 42px; height: 42px; }
+  .m-dock .dock-btn.end { width: auto; padding: 0 10px; font-size: 12px; }
+
+  .lucide { width: 17px; height: 17px; }
+</style>
+  <link rel="stylesheet" href="glass.css?v=11">
+  <link rel="stylesheet" href="wallpaper-wave.css?v=14">
+  <script src="theme.js?v=8"></script>
+  <script src="wallpaper.js?v=11"></script>
+</head>
+<body class="app">
+
+<div class="head">
+  <h1>Мобильные экраны · 390px</h1>
+  <p>Диалог на весь экран, список чатов как drawer, звонок с горизонтальной лентой и доком в две строки. Safe-area и touch-цели.</p>
+</div>
+
+<div class="row">
+
+  <!-- 1. Диалог -->
+  <div class="case">
+    <h3>Диалог · drawer закрыт</h3>
+    <div class="phone">
+      <div class="safe-top"></div>
+      <div class="m-dialog">
+        <div class="m-head">
+          <button class="icon-btn" aria-label="Открыть список чатов"><i data-lucide="panel-left"></i></button>
+          <span class="avatar" style="--size:34px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span>
+          <div class="who"><div class="n">Алина Соколова</div><div class="s">в сети · на созвоне</div></div>
+          <button class="icon-btn" aria-label="Позвонить"><i data-lucide="phone"></i></button>
+          <button class="icon-btn" aria-label="Меню чата"><i data-lucide="ellipsis-vertical"></i></button>
+        </div>
+        <div class="m-chat-body">
+        <div class="m-msgs">
+          <div class="date-label" style="margin:4px 0 6px"><span>Сегодня</span></div>
+          <div class="msg-row"><div class="bubble bubble--theirs">Привет! Смотри, заказчик прислал правки по макету.</div></div>
+          <div class="msg-row mine"><div class="bubble bubble--mine">Принял. Соберу новую палитру к вечеру.</div></div>
+          <div class="msg-row"><div class="photo-message" style="width:280px;max-width:88%">
+            <span class="attach-img"><img src="assets/screen-share.png" alt="Скриншот макета"></span>
+          </div></div>
+          <div class="msg-row"><div class="bubble bubble--theirs">Длинное сообщение: проверяем, что переносы строк и широкие ссылки вроде https://fox-trot.space/user/panel не ломают пузырь на узком экране.</div></div>
+          <div class="msg-row mine"><div class="bubble bubble--mine">Ок, выглядит аккуратно 👍<span class="meta">14:22 <span class="ticks read"><i data-lucide="check-check" style="width:12px;height:12px"></i></span></span></div></div>
+        </div>
+        <div class="m-composer">
+          <button class="icon-btn" aria-label="Прикрепить фото или видео"><i data-lucide="paperclip"></i></button>
+          <input class="fake" id="mComposerInput" type="text" placeholder="Сообщение" aria-label="Текст сообщения">
+          <button class="icon-btn" id="mEmojiBtn" aria-label="Эмодзи" aria-expanded="false"><i data-lucide="smile"></i></button>
+          <button class="m-send" aria-label="Отправить сообщение"><i data-lucide="send-horizontal" style="width:16px;height:16px"></i></button>
+          <div class="emoji-pop" id="mEmojiPop" hidden>
+            <div class="emoji-head" role="tablist" aria-label="Категории эмодзи">
+              <button type="button" data-cat="recent" aria-selected="true">Недавние</button>
+              <button type="button" data-cat="smileys" aria-selected="false">Смайлы</button>
+              <button type="button" data-cat="gestures" aria-selected="false">Жесты</button>
+              <button type="button" data-cat="objects" aria-selected="false">Объекты</button>
+            </div>
+            <div class="emoji-grid" id="mEmojiGrid" role="listbox" aria-label="Эмодзи"></div>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div class="safe-bottom"></div>
+    </div>
+  </div>
+
+  <!-- 2. Drawer -->
+  <div class="case">
+    <h3>Список чатов · drawer открыт</h3>
+    <div class="phone">
+      <div class="safe-top"></div>
+      <div class="m-dialog" style="opacity:.45">
+        <div class="m-head"><span class="avatar" style="--size:34px"><img src="assets/avatar-alina.jpg" alt=""></span><div class="who"><div class="n">Алина Соколова</div><div class="s">в сети</div></div></div>
+        <div class="m-chat-body">
+        <div class="m-msgs"><div class="msg-row"><div class="bubble bubble--theirs">Скинь макет, когда будет готов.</div></div></div>
+      </div>
+
+      <div class="drawer">
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="sheet-top"><span class="t">Чаты</span><button class="icon-btn" aria-label="Закрыть список чатов"><i data-lucide="x"></i></button></div>
+          <div class="body">
+            <div class="input-wrap" style="margin-bottom:7px"><i data-lucide="search"></i><input class="input" placeholder="Поиск или @тег" aria-label="Поиск"></div>
+            <div class="seg" style="margin-bottom:7px"><button aria-pressed="true">Все</button><button aria-pressed="false">Личные</button><button aria-pressed="false">Сервера</button></div>
+            <div class="chat-item unread"><span class="avatar" style="--size:40px"><img src="assets/avatar-marina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Марина Ковалёва</span><span class="time">14:32</span></span><span class="row2"><span class="preview">Посмотри, что пришло…</span><span class="badge">3</span></span></span></div>
+            <div class="chat-item active"><span class="avatar" style="--size:40px"><img src="assets/avatar-alina.jpg" alt=""><span class="presence"></span></span><span class="body"><span class="row1"><span class="name">Алина Соколова</span><span class="time">14:18</span></span><span class="row2"><span class="preview">Скинь макет, когда будет готов.</span></span></span></div>
+            <div class="chat-item unread"><span class="avatar avatar--sage" style="--size:40px">КФ</span><span class="body"><span class="row1"><span class="name">Команда Foxtrot</span><span class="time">13:57</span></span><span class="row2"><span class="preview"><span class="from">Денис:</span> релиз в четверг</span><span class="badge">12</span></span></span></div>
+            <div class="chat-item"><span class="avatar avatar--accent" style="--size:40px"><i data-lucide="bookmark" style="width:16px;height:16px"></i></span><span class="body"><span class="row1"><span class="name">Избранное</span><span class="time">12:40</span></span><span class="row2"><span class="preview">Ссылка на макет</span></span></span></div>
+            <div class="chat-item"><span class="avatar" style="--size:40px"><img src="assets/avatar-georgy.jpg" alt=""><span class="presence presence--off"></span></span><span class="body"><span class="row1"><span class="name">Георгий Тарасов</span><span class="time">11:02</span></span><span class="row2"><span class="preview"><span class="from">Вы:</span> жду документы</span></span></span></div>
+          </div>
+          <div class="account" style="margin:0;border-top:1px solid var(--rule)">
+            <span class="avatar" style="--size:36px"><img src="assets/avatar-vlad.jpg" alt=""></span>
+            <span class="who"><div class="n">Владислав</div><div class="t">@vladislav</div></span>
+            <button class="icon-btn" aria-label="Настройки"><i data-lucide="settings"></i></button>
+          </div>
+          <div class="safe-bottom"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Звонок -->
+  <div class="case">
+    <h3>Звонок · синяя комната</h3>
+    <div class="phone" data-theme="call" style="--room:#6286a8;--room-ink:#6aa6e0;--room-soft:rgba(98,134,168,.14);--room-line:rgba(98,134,168,.48)">
+      <div class="safe-top"></div>
+      <div class="m-call">
+        <div class="m-call-head">
+          <span class="room-chip" style="height:23px;padding:0 8px;font-size:10.5px"><span class="dot" style="width:6px;height:6px;background:#6286a8"></span>Синяя</span>
+          <div style="min-width:0"><div class="n">Команда Foxtrot</div><div class="s">6 участников</div></div>
+          <span class="timer">00:47:03</span>
+        </div>
+
+        <div class="m-stage">
+          <div class="m-strip" aria-label="Участники">
+            <div class="tile" data-room="2"><img src="assets/avatar-vlad.jpg" alt="Вы"><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Вы</span></div></div>
+            <div class="tile speaking" data-room="1"><img src="assets/avatar-denis.jpg" alt="Денис"><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Денис</span></div></div>
+            <div class="tile" data-room="3"><img src="assets/avatar-timur.jpg" alt="Тимур"><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Тимур</span></div></div>
+            <div class="tile" data-room="4"><div class="cam-off"><span class="avatar avatar--rust" style="--size:24px">ОР</span></div><div class="bottom"><span class="nameplate"><i data-lucide="mic-off" class="mic off" style="width:10px;height:10px"></i>Ольга</span></div></div>
+            <div class="tile" data-room="2"><img src="assets/avatar-alina.jpg" alt="Алина"><div class="bottom"><span class="nameplate"><i data-lucide="mic-off" class="mic off" style="width:10px;height:10px"></i>Алина</span></div></div>
+          </div>
+
+          <div class="m-grid">
+            <div class="tile" data-room="2"><img src="assets/avatar-vlad.jpg" alt="Вы"><div class="top-left"><span class="room-tag" data-room="2" style="font-size:9.5px;padding:2px 5px"><span class="dot" style="width:4px;height:4px"></span>2 · Синяя</span></div><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Вы</span></div></div>
+            <div class="tile" data-room="2"><img src="assets/avatar-alina.jpg" alt="Алина"><div class="top-left"><span class="room-tag" data-room="2" style="font-size:9.5px;padding:2px 5px"><span class="dot" style="width:4px;height:4px"></span>2 · Синяя</span></div><div class="bottom"><span class="nameplate"><i data-lucide="mic-off" class="mic off" style="width:10px;height:10px"></i>Алина</span></div></div>
+            <div class="tile speaking" data-room="1"><img src="assets/avatar-denis.jpg" alt="Денис"><div class="top-left"><span class="room-tag" data-room="1" style="font-size:9.5px;padding:2px 5px"><span class="dot" style="width:4px;height:4px"></span>1 · Зелёная</span></div><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Денис <span class="speak" style="font-size:9px"><span class="dot" style="width:4px;height:4px"></span>говорит</span></span></div></div>
+            <div class="tile" data-room="3"><img src="assets/avatar-timur.jpg" alt="Тимур"><div class="top-left"><span class="room-tag" data-room="3" style="font-size:9.5px;padding:2px 5px"><span class="dot" style="width:4px;height:4px"></span>3 · Красная</span></div><div class="bottom"><span class="nameplate"><i data-lucide="mic" class="mic" style="width:10px;height:10px"></i>Тимур</span></div></div>
+          </div>
+        </div>
+
+        <div class="m-dock-wrap">
+          <div class="m-dock">
+            <div class="row1">
+              <div class="room-pick" role="group" aria-label="Цветовая комната">
+                <button class="room-btn" data-room="0" aria-pressed="false" aria-label="Комната 0 — Общий канал"><span>0</span><span class="dot"></span></button>
+                <button class="room-btn" data-room="1" aria-pressed="false" aria-label="Комната 1 — Зелёная"><span>1</span><span class="dot"></span></button>
+                <button class="room-btn" data-room="2" aria-pressed="true" aria-label="Комната 2 — Синяя"><span>2</span><span class="dot"></span></button>
+                <button class="room-btn" data-room="3" aria-pressed="false" aria-label="Комната 3 — Красная"><span>3</span><span class="dot"></span></button>
+                <button class="room-btn" data-room="4" aria-pressed="false" aria-label="Комната 4 — Жёлтая"><span>4</span><span class="dot"></span></button>
+              </div>
+            </div>
+            <div class="row2">
+              <button class="dock-btn on" aria-label="Выключить микрофон" aria-pressed="true"><i data-lucide="mic"></i></button>
+              <button class="dock-btn" aria-label="Режим наушников" aria-pressed="false"><i data-lucide="headphones"></i></button>
+              <button class="dock-btn" aria-label="Включить камеру"><i data-lucide="video-off"></i></button>
+              <button class="dock-btn" aria-label="Демонстрация экрана"><i data-lucide="monitor-up"></i></button>
+              <button class="dock-btn" aria-label="Выйти из звонка"><i data-lucide="phone-off"></i></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="safe-bottom"></div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  lucide.createIcons();
+
+  const mInput = document.getElementById('mComposerInput');
+  const mEmojiBtn = document.getElementById('mEmojiBtn');
+  const mEmojiPop = document.getElementById('mEmojiPop');
+  const mEmojiGrid = document.getElementById('mEmojiGrid');
+
+  const EMOJI = {
+    smileys: ['😀','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','😉','😍','🥰','😘','😋','😜','🤓','😎','🥳','😏','😔','😕','🥺','😢','😭','😤','😡','🤯','😱','🤗','🤔','🤭','😶','🙄','😮','😴','🤐','🤢','🤧','😷'],
+    gestures: ['👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','✋','🤚','🖐️','🖖','👋','🤝','🙏','💪','👏','🙌','👐','🤲'],
+    objects: ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','💕','💖','🔥','✨','⭐','🌟','💫','⚡','💥','💯','🎉','🎊','🎁','📌','📎','📷','🎥','💻','📱','🎧','🎤']
+  };
+  let recent = ['👍','🔥','❤️','😊','😂','🙌','👌','🤝'];
+  let cat = 'recent';
+
+  function listFor(c) { return c === 'recent' ? recent : (EMOJI[c] || []); }
+
+  function render(c) {
+    cat = c;
+    mEmojiPop.querySelectorAll('.emoji-head button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.cat === c)));
+    mEmojiGrid.innerHTML = '';
+    listFor(c).forEach(em => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = em;
+      b.setAttribute('aria-label', em);
+      b.addEventListener('click', () => {
+        const start = mInput.selectionStart ?? mInput.value.length;
+        const end = mInput.selectionEnd ?? start;
+        mInput.value = mInput.value.slice(0, start) + em + mInput.value.slice(end);
+        const pos = start + em.length;
+        mInput.selectionStart = mInput.selectionEnd = pos;
+        mInput.focus();
+        recent = [em, ...recent.filter(x => x !== em)].slice(0, 16);
+      });
+      mEmojiGrid.appendChild(b);
+    });
+  }
+
+  function close() {
+    mEmojiPop.hidden = true;
+    mEmojiBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  mEmojiBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (mEmojiPop.hidden) {
+      mEmojiPop.hidden = false;
+      mEmojiBtn.setAttribute('aria-expanded', 'true');
+      render(cat);
+    } else {
+      close();
+    }
+  });
+  mEmojiPop.querySelectorAll('.emoji-head button').forEach(b => b.addEventListener('click', () => render(b.dataset.cat)));
+  document.addEventListener('click', e => {
+    if (!mEmojiPop.hidden && !mEmojiPop.contains(e.target) && !mEmojiBtn.contains(e.target)) close();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  render('recent');
+</script>
+</body>
+</html>

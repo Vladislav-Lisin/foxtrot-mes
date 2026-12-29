@@ -144,13 +144,10 @@ export const useCall = () => {
       participants.value = { ...participants.value, [userId]: { ...p, group } };
     },
     onSpeakingChanged: (userId: string, speaking: boolean) => {
-      // Сервер шлёт speaking-changed ВСЕМ участникам без исключения самого говорящего
-      // (см. Room.setSpeaker - broadcast() там без exceptUserId, в отличие от group-changed
-      // выше). Раньше это создавало САМОМУ СЕБЕ фантомного "участника" без единого трека
-      // (ensureParticipant плодит запись в participants.value для любого нового userId) -
-      // именно поэтому "при включении микрофона в чате появлялся какой-то юзер, хотя бы
-      // иконка": это был не чужой участник, а пустой тайл нас самих.
-      if (user.value?.id === userId) return;
+      if (userId === myCallUserId.value || userId === user.value?.id) {
+        selfSpeaking.value = speaking && micEnabled.value;
+        return;
+      }
       const p = ensureParticipant(userId);
       participants.value = { ...participants.value, [userId]: { ...p, speaking } };
     },
@@ -373,7 +370,12 @@ export const useCall = () => {
     guestCredentials.value = null;
     callPassword.value = null;
     const call = await joinCommunityVoice(communityId, channelId);
-    await enterCall(call);
+    try {
+      await enterCall(call);
+    } catch (error) {
+      await apiLeaveCall(call.callId).catch(() => {});
+      throw error;
+    }
     return call;
   };
 
@@ -406,8 +408,10 @@ export const useCall = () => {
   };
 
   // Мой id в конференции - из токена (sub). Гость и авторизованный равноправны в звонке.
+  const selfSpeaking = useState("call_self_speaking", () => false);
   const myCallUserId = useState<string | null>("call_my_user_id", () => null);
   // Имена гостей: userId -> имя (у авторизованных имя берём из списка чатов)
+  const callAvatars = useState<Record<string, string>>("call_avatars", () => ({}));
   const callNames = useState<Record<string, string>>("call_guest_names", () => ({}));
   const guestName = computed(() => guestCredentials.value?.name ?? null);
 
@@ -425,9 +429,19 @@ export const useCall = () => {
   const refreshCallNames = async (callId: string) => {
     try {
       const response = isGuest.value
-        ? await fetch(`${apiBase()}/calls/${callId}/names`)
-        : await secureFetch(`${apiBase()}/calls/${callId}/names`);
-      if (response.ok) callNames.value = (await response.json()) as Record<string, string>;
+        ? await fetch(`${apiBase()}/calls/${callId}/names?profiles=true`)
+        : await secureFetch(`${apiBase()}/calls/${callId}/names?profiles=true`);
+      if (!response.ok) return;
+      const profiles: Record<string, string | { name: string; avatarUrl: string | null }> = await response.json();
+      if (activeCall.value?.callId !== callId) return;
+      const names: Record<string, string> = {};
+      const avatars: Record<string, string> = {};
+      for (const [id, profile] of Object.entries(profiles)) {
+        names[id] = typeof profile === "string" ? profile : profile.name;
+        if (typeof profile !== "string" && profile.avatarUrl) avatars[id] = profile.avatarUrl;
+      }
+      callNames.value = names;
+      callAvatars.value = avatars;
     } catch {
       // имена - не критично: без них покажем короткий id
     }
@@ -437,6 +451,8 @@ export const useCall = () => {
   const afterCallPath = () => (isGuest.value ? "/guest/after-call" : "/user/panel");
 
   const cleanupLocal = () => {
+    callNames.value = {};
+    callAvatars.value = {};
     detachHotkeys();
     // Не ждём завершения - при полном disconnect() ниже сервер и так закроет все наши
     // producer'ы каскадно через свой собственный participant.close() (см. Room.ts/
@@ -447,6 +463,8 @@ export const useCall = () => {
     useCallSocket().disconnect();
     clearStoredGuestToken();
     activeCall.value = null;
+    useState<string | null>("community-voice-channel", () => null).value = null;
+    useState<string | null>("community-voice-channel-name", () => null).value = null;
     participants.value = {};
     myGroup.value = null;
     reconnecting.value = false;
@@ -527,6 +545,7 @@ export const useCall = () => {
     await useCallSocket().stopProducing("audio");
     localTracks.audio?.stop();
     delete localTracks.audio;
+    selfSpeaking.value = false;
     micEnabled.value = false;
   };
 
@@ -682,7 +701,9 @@ export const useCall = () => {
     afterCallPath,
     isGuest,
     myCallUserId,
+    selfSpeaking,
     callNames,
+    callAvatars,
     guestName,
     participants,
     myGroup,

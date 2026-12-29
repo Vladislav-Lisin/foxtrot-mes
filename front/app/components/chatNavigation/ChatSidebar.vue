@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import UserList from "./UserList.vue";
 import ChatFilteringPanel from "./ChatFilteringPanel.vue";
+const { activeFilter } = useChats();
+const isCreateCommunity = useState("create-community-open", () => false);
 
 defineEmits<{
   chatSelected: []
@@ -15,5 +17,6 @@ defineEmits<{
     <div class="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
       <UserList @chat-selected="$emit('chatSelected')" />
     </div>
+    <UButton v-if="activeFilter === 'servers'" label="Создать сервер" color="primary" variant="soft" class="w-full shrink-0 justify-center" @click="isCreateCommunity = true" />
   </div>
 </template>

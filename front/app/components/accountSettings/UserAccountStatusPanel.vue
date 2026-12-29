@@ -46,12 +46,13 @@ const startConference = async () => {
 </script>
 
 <template>
-  <aside class="mt-auto shrink-0 border-t border-[var(--rule)] bg-transparent p-3">
+  <aside class="account-panel mt-auto shrink-0 border-t border-[var(--rule)] bg-transparent p-3">
     <!-- Верхняя часть -->
     <!-- Профиль зависит от пользователя, которого на сервере ещё нет (он грузится в браузере),
          поэтому рендерим только на клиенте - иначе после F5 Vue оставляет серверную заглушку. -->
     <ClientOnly>
-      <div class="flex items-center gap-3">
+      <div class="account-panel-content flex items-center gap-3">
+        <div class="account-panel-profile flex min-w-0 flex-1 items-center gap-3">
         <img
           :src="user?.avatarUrl ? `${apiBase()}${user.avatarUrl}` : '/ava.jpg'"
           class="h-11 w-11 shrink-0 rounded-full object-cover"
@@ -61,11 +62,14 @@ const startConference = async () => {
           <span class="truncate text-sm font-semibold text-[var(--ink-1)]">{{ user?.username }}</span>
           <span class="truncate text-sm text-[var(--ink-2)]"> @{{ user?.tag }} </span>
         </div>
-        <span class="flex-1" />
+        </div>
+        <div class="account-panel-actions flex shrink-0 items-center">
         <UButton color="neutral" variant="ghost" icon="i-lucide-video" aria-label="Начать конференцию" title="Начать конференцию" :loading="startingCall" @click="startConference" />
         <UButton color="neutral" variant="ghost" icon="i-lucide-users-round" aria-label="Создать группу" title="Создать группу" @click="isCreateGroup = true" />
+        <UButton v-if="user?.platformRole === 'ADMIN'" color="neutral" variant="ghost" icon="i-lucide-shield" aria-label="Админ-панель" title="Админ-панель" to="/admin" />
         <UButton color="neutral" variant="ghost" icon="i-lucide-settings" aria-label="Настройки" title="Настройки" @click="isSettingsOpen = true" />
         <UButton color="neutral" variant="ghost" :icon="isDark ? 'i-lucide-sun' : 'i-lucide-moon'" :aria-label="isDark ? 'Включить светлую тему' : 'Включить тёмную тему'" @click="toggleTheme" />
+        </div>
       </div>
       <template #fallback>
         <div class="flex items-center gap-3">
@@ -77,7 +81,8 @@ const startConference = async () => {
 
     <UModal
       v-model:open="isSettingsOpen"
-      :ui="{ content: 'max-w-4xl w-full h-[80vh] overflow-hidden flex flex-col' }"
+      title="Настройки"
+      :ui="{ content: 'max-w-4xl w-[calc(100%-1rem)] h-[min(90dvh,48rem)] overflow-hidden flex flex-col' }"
     >
       <template #content>
         <SettingsPanel @close="isSettingsOpen = false" />
@@ -91,3 +96,11 @@ const startConference = async () => {
     </UModal>
   </aside>
 </template>
+
+<style scoped>
+.account-panel { container-type: inline-size; }
+@container (max-width: 330px) {
+  .account-panel-content { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  .account-panel-actions { justify-content: space-around; }
+}
+</style>

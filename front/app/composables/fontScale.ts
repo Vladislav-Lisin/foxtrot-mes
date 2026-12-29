@@ -2,7 +2,7 @@
 // поменять базовый размер корня (html) - остальное масштабируется само.
 export const FONT_SCALES = [
   { key: "small", label: "Мелкий", percent: 87.5 },
-  { key: "medium", label: "Обычный", percent: 100 },
+  { key: "medium", label: "Обычный", percent: 106.25 },
   { key: "large", label: "Крупный", percent: 112.5 },
   { key: "xlarge", label: "Очень крупный", percent: 125 },
 ] as const;

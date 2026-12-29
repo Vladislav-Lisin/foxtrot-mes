@@ -10,6 +10,8 @@ const props = defineProps<{
   userId?: string
   // Создатель конференции может удалить участника
   canKick?: boolean
+  avatar?: string | null
+  audioOutput?: boolean
 }>();
 
 const emit = defineEmits<{
@@ -44,7 +46,7 @@ const disconnectAudio = () => {
 
 const connectAudio = () => {
   disconnectAudio();
-  if (props.isLocal || !props.audioTrack) return;
+  if (props.isLocal || props.audioOutput === false || !props.audioTrack) return;
   const ctx = getCallAudioContext();
   if (!ctx) return;
   sourceNode = ctx.createMediaStreamSource(new MediaStream([props.audioTrack]));
@@ -114,6 +116,7 @@ watch(() => [props.videoTrack, props.audioTrack], attach, { flush: "post" });
 
 <template>
   <div
+    style="container-type: size"
     class="group relative flex h-full w-full min-h-0 min-w-0 items-center justify-center overflow-hidden rounded-lg border bg-[var(--paper-3)]"
     :class="speaking ? 'border-[var(--accent)] shadow-[0_0_0_1px_var(--accent)]' : 'border-[var(--rule)]'"
     @contextmenu="onContextMenu"
@@ -133,9 +136,14 @@ watch(() => [props.videoTrack, props.audioTrack], attach, { flush: "post" });
       autoplay
       muted
     />
-    <div v-if="!videoTrack" class="flex flex-col items-center gap-2 text-[var(--ink-3)]">
-      <UIcon name="i-lucide-user-round" class="h-10 w-10" />
-    </div>
+    <UAvatar
+      v-if="!videoTrack && !isScreen"
+      :key="avatar || label"
+      :src="avatar || undefined"
+      :alt="label.replace(/ \((вы|гость)\)$/, '')"
+      class="mb-[min(16px,12cqh)] size-[min(46cqmin,9rem)] text-[min(16cqmin,3rem)] font-semibold"
+      :class="{ 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--paper-3)]': speaking }"
+    />
 
     <UPopover v-if="!isLocal && userId" v-model:open="isVolumeOpen" :content="{ side: 'bottom', align: 'start' }">
       <UButton

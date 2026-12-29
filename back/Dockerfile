@@ -19,6 +19,7 @@ RUN apt-get update \
 
 COPY --from=builder /app/target/messenger-0.0.1-SNAPSHOT.jar app.jar
 
+USER 1000:1000
 EXPOSE 8080
 
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -72,7 +72,11 @@ export type ChatAttachment = {
   type: AttachmentType
 }
 
+export type MessageReply = { messageId: string; author: string; text: string; quote: boolean; unavailable: boolean }
+export type MessageContext = { replyToId?: string; quoteText?: string; forwardMessageId?: string; hideForwardAuthor?: boolean }
 export type ChatMessage = {
+  reply?: MessageReply | null
+  forwardAuthor?: string | null
   id?: string
   chatId: string
   senderId?: string
@@ -93,7 +97,7 @@ export type ChatMessage = {
   edited?: boolean
 }
 
-export type SendMessageRequest = {
+export type SendMessageRequest = MessageContext & {
   chatId: string
   content: string
   attachmentUrl?: string
@@ -104,6 +108,8 @@ export type ReadMessageRequest = {
 }
 
 export type ChatHistoryMessage = {
+  reply?: MessageReply | null
+  forwardAuthor?: string | null
   id: string
   senderId: string
   content: string | number[] | null

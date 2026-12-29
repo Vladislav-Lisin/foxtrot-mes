@@ -2,6 +2,7 @@ import type { StompSubscription } from "@stomp/stompjs"
 import { apiBase, mediaUrl } from "~/api/apiBase"
 import { fetchMe } from "~/api/auth"
 import {
+  sendChatMessage,
   createPrivateChat,
   findChatByTag,
   getAllChatsPreview,
@@ -287,6 +288,8 @@ export const useChats = () => {
         status: (m.status as ChatMessage["status"]) ?? "SENT",
         attachmentUrl: m.attachmentUrl ?? null,
         attachmentType: m.attachmentType ?? null,
+        reply: m.reply,
+        forwardAuthor: m.forwardAuthor,
         edited: !!m.editedAt,
         systemKind: m.systemKind ?? null,
         callAnswered: m.callAnswered ?? null,
@@ -320,7 +323,12 @@ export const useChats = () => {
       accessToken: token.value,
       baseHttpUrl: apiBase(),
       handlers: {
-        onConnectedChange: v => (isWsConnected.value = v),
+        onConnectedChange: v => {
+          isWsConnected.value = v
+          if (v && selectedChat.value?.chatId && chatTopicSub.value) {
+            void openChatSubscription(selectedChat.value.chatId)
+          }
+        },
         onPreview: (dto) => {
           const preview = dtoToPreview(dto)
           chatPreviews.value = upsertPreview(chatPreviews.value, preview)
@@ -421,10 +429,7 @@ export const useChats = () => {
       async (id, prevId) => {
         // prevId пустой значит либо "оба раза не залогинены" (нечего сбрасывать), либо
         // САМОЕ ПЕРВОЕ появление user.value в этой сессии - a это не переключение аккаунта,
-        // а обычный логин. token.value заполняется синхронно из localStorage ДО того, как
-        // user.value придёт из fetchMe() (см. auth-init.client.ts) - токен-вотчер ниже уже
-        // успевает загрузить previews к этому моменту, а старый guard (`!id && !prevId`)
-        // всё равно считал это "сменой аккаунта" и стирал их сразу после загрузки.
+        // а обычный логин. Состояние восстанавливает auth-init.client.ts.
         if (!prevId) return
         if (id !== prevId) {
           await resetChatUiForAccountSwitch()
@@ -496,6 +501,8 @@ export const useChats = () => {
         if (msg.id) replaceMessageContent(chatId, msg.id, msg.content ?? "")
         return
       }
+
+      if (msg.id && (messagesByChatId.value[chatId] ?? []).some(m => m.id === msg.id)) return
 
       // merge echo with optimistic message if possible
       const myIdCanon = canonicalUserId(user.value?.id)
@@ -630,48 +637,16 @@ export const useChats = () => {
     return chatId
   }
 
-  const sendMessage = async (content: string, attachment?: { url: string, type: AttachmentType }) => {
+  const sendMessage = async (content: string, attachment?: { url: string, type: AttachmentType }, context: import("~/types/chat").MessageContext = {}, targetChatId?: string) => {
     if (!import.meta.client) return
-    if (!token.value) throw new Error("no access token")
-
-    const chatId = await ensureChatReady()
-
-    // optimistic bubble
-    const tempId = `temp-${Date.now()}`
-    const myId = user.value?.id
-    const optimistic: ChatMessage = {
-      id: tempId,
-      clientTempId: tempId,
-      chatId,
-      senderId: myId ?? undefined,
-      content,
-      timestamp: Date.now(),
-      status: "SENT",
-      attachmentUrl: attachment?.url ?? null,
-      attachmentType: attachment?.type ?? null,
+    const chatId = targetChatId ?? await ensureChatReady()
+    const message = await sendChatMessage(chatId, { content, attachmentUrl: attachment?.url, ...context })
+    const list = messagesByChatId.value[chatId] ?? []
+    if (!list.some(m => m.id === message.id)) {
+      messagesByChatId.value = { ...messagesByChatId.value, [chatId]: [...list, message] }
     }
-    pendingOutbox.value = { ...pendingOutbox.value, [tempId]: content }
-    messagesByChatId.value = {
-      ...messagesByChatId.value,
-      [chatId]: [...(messagesByChatId.value[chatId] ?? []), optimistic],
-    }
-    const preview = chatPreviews.value.find(p => p.chatId === chatId)
-    if (preview) {
-      chatPreviews.value = upsertPreview(chatPreviews.value, {
-        ...preview,
-        lastMessage: previewTextOf(content, attachment?.type),
-        lastMessageAt: new Date().toISOString(),
-        lastOutgoingStatus: "SENT",
-        alreadyExists: true,
-        lastMessageSenderId: myId ?? null,
-      })
-    }
-
-    const socket = useChatSocket()
-    const payload: SendMessageRequest = { chatId, content, attachmentUrl: attachment?.url }
-    await connectWsIfNeeded()
-    await socket.waitUntilConnected()
-    await socket.send("/app/chat", payload)
+    void loadUserChatPreviews().catch(() => {})
+    return message
   }
 
   const markChatRead = async () => {
@@ -700,7 +675,8 @@ export const useChats = () => {
     if (!list) return
     messagesByChatId.value = {
       ...messagesByChatId.value,
-      [chatId]: list.map(m => (m.id === messageId ? { ...m, content, edited: true } : m)),
+      [chatId]: list.map(m => m.id === messageId ? { ...m, content, edited: true }
+        : m.reply?.messageId === messageId && !m.reply.quote ? { ...m, reply: { ...m.reply, text: content || "Вложение" } } : m),
     }
   }
 
@@ -716,7 +692,7 @@ export const useChats = () => {
   const removeMessageLocally = (chatId: string, messageId: string) => {
     const list = messagesByChatId.value[chatId]
     if (!list) return
-    messagesByChatId.value = { ...messagesByChatId.value, [chatId]: list.filter(m => m.id !== messageId) }
+    messagesByChatId.value = { ...messagesByChatId.value, [chatId]: list.filter(m => m.id !== messageId).map(m => m.reply?.messageId === messageId ? { ...m, reply: { ...m.reply, text: "Сообщение недоступно", author: "", unavailable: true } } : m) }
   }
 
   // Удалить сообщение: "me" - только у себя, "all" - у всех участников (только свои сообщения)

@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   const server = http.createServer(app);
   attachSignalingServer(server);
 
-  server.listen(config.httpPort, () => {
+  server.listen(config.httpPort, "127.0.0.1", () => {
     console.log(`media-service listening on :${config.httpPort} (HTTP /rooms + WSS /ws)`);
     console.log(`mediasoup listenIp=${config.mediasoup.listenIp} announcedIp=${config.mediasoup.announcedIp ?? "(not set)"} rtcPorts=${config.mediasoup.rtcMinPort}-${config.mediasoup.rtcMaxPort}`);
   });

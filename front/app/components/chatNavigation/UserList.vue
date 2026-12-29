@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { mediaUrl } from "~/api/apiBase";
 import UsersStory from "./UsersStory.vue";
 import CommunityCreationForm from "../communities/CommunityCreationForm.vue";
+import CommunitySettings from "../communities/CommunitySettings.vue";
 
 const { filteredChats, activeFilter, selectChat, togglePin, selectedChat } = useChats();
 const { user } = useUserState();
@@ -33,30 +35,54 @@ const chatContextItems = (chat: (typeof filteredChats.value)[number]) => [[
     },
   },
 ]];
-const isCreateCommunity = ref(false);
-const { communities, selected: selectedCommunity, channels, members: communityMembers, error: communityError, busy: communityBusy, refresh: refreshCommunities, open: openCommunity, createChannel, openChannel, addMember, setRole } = useCommunities();
+const isCreateCommunity = useState("create-community-open", () => false);
+const isCreateCommunityOpen = computed({ get: () => isCreateCommunity.value && activeFilter.value === "servers", set: (value: boolean) => { isCreateCommunity.value = value; } });
+const { communities, selected: selectedCommunity, selectedChannel, channels, members: communityMembers, error: communityError, busy: communityBusy, channelStatuses, refreshStatuses, setMuted, refresh: refreshCommunities, open: openCommunity, createChannel, addMember } = useCommunities();
+const { joinedChannel, voiceParticipants, selectChannel, refreshParticipants } = useCommunityVoice();
+const { activeCall, participants } = useCall();
+const currentMembers = computed(() => communityMembers.value);
+const memberById = (id: string) => currentMembers.value.find(member => member.id === id);
+let voiceTimer: ReturnType<typeof setInterval> | undefined;
+watch(selectedCommunity, () => { void refreshParticipants().catch(() => {}); });
+onMounted(() => { voiceTimer = setInterval(() => { void refreshParticipants().catch(() => {}); if (user.value && document.visibilityState === "visible") void refreshStatuses().catch(() => {}); }, 5000); });
+onBeforeUnmount(() => { if (voiceTimer) clearInterval(voiceTimer); });
 const channelName = ref("");
 const channelType = ref<"TEXT" | "VOICE">("TEXT");
 const addingChannel = ref(false);
-const showingMembers = ref(false);
+const addingMember = ref(false);
+const serverSettingsOpen = ref(false);
+const channelError = ref("");
+const memberError = ref("");
+const channelBusy = ref(false);
+const memberBusy = ref(false);
 const memberTag = ref("");
 const myCommunityRole = computed(() => communityMembers.value.find(member => member.id === user.value?.id)?.role);
 async function inviteMember() {
-  if (!memberTag.value.trim()) return;
-  try { await addMember(memberTag.value); memberTag.value = ""; }
-  catch (e) { communityError.value = e instanceof Error ? e.message : "Не удалось добавить участника"; }
+  if (!memberTag.value.trim() || memberBusy.value) return;
+  memberBusy.value = true; memberError.value = "";
+  try { await addMember(memberTag.value); memberTag.value = ""; addingMember.value = false; }
+  catch (e) { memberError.value = e instanceof Error ? e.message : "Не удалось добавить участника"; }
+  finally { memberBusy.value = false; }
 }
-async function changeMemberRole(id: string, event: Event) {
-  const role = (event.target as HTMLSelectElement).value as "ADMIN" | "MEMBER";
-  try { await setRole(id, role); }
-  catch (e) { communityError.value = e instanceof Error ? e.message : "Не удалось изменить роль"; }
-}
+const membersPanelOpen = useState("community-members-panel-open", () => false);
+watch(() => selectedCommunity.value?.id, () => { membersPanelOpen.value = false; });
+watch(() => user.value?.id, id => { if (!id) channelStatuses.value = {}; else void refreshStatuses().catch(() => {}); }, { immediate: true });
+const communityUnread = (id: string) => Object.values(channelStatuses.value).filter(status => status.communityId === id).reduce((total, status) => total + status.unreadCount, 0);
+const communityHasUnmutedUnread = (id: string) => Object.values(channelStatuses.value).some(status => status.communityId === id && !status.muted && status.unreadCount > 0);
+const toggleMute = async (channel: (typeof channels.value)[number]) => {
+  try { await setMuted(channel, !channelStatuses.value[channel.id]?.muted); }
+  catch (e) { toast.add({ title: "Не удалось изменить уведомления", description: e instanceof Error ? e.message : String(e), color: "error" }); }
+};
+const channelMenu = (channel: (typeof channels.value)[number]) => [[{ label: channelStatuses.value[channel.id]?.muted ? "Включить уведомления" : "Заглушить канал", icon: channelStatuses.value[channel.id]?.muted ? "i-lucide-bell" : "i-lucide-bell-off", onSelect: () => toggleMute(channel) }]];
 watch(activeFilter, (value) => { if (value === "servers") refreshCommunities(); else selectedCommunity.value = null; }, { immediate: true });
 async function addChannel() {
-  if (!channelName.value.trim()) return;
+  if (!channelName.value.trim() || channelBusy.value) return;
+  channelBusy.value = true; channelError.value = "";
   try { await createChannel(channelName.value.trim(), channelType.value); channelName.value = ""; addingChannel.value = false; }
-  catch (e) { communityError.value = e instanceof Error ? e.message : "Не удалось создать канал"; }
+  catch (e) { channelError.value = e instanceof Error ? e.message : "Не удалось создать канал"; }
+  finally { channelBusy.value = false; }
 }
+function openChannelForm(kind: "TEXT" | "VOICE") { channelType.value = kind; channelName.value = ""; channelError.value = ""; addingChannel.value = true; }
 const emit = defineEmits<{
   chatSelected: []
 }>();
@@ -68,21 +94,36 @@ const handleSelectChat = async (chat: (typeof filteredChats.value)[number]) => {
 </script>
 
 <template>
-  <UButton
-    v-if="activeFilter === 'servers'"
-    label="Создать сервер"
-    color="primary"
-    variant="soft"
-    class="mb-1 justify-center"
-    @click="isCreateCommunity = true"
-  />
   <UModal
-    v-model:open="isCreateCommunity"
-    :ui="{ content: 'max-w-2xl w-full max-h-[80vh]' }"
+    v-model:open="isCreateCommunityOpen"
+    :ui="{ content: 'max-w-2xl w-full max-h-[90dvh] overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--paper-3)]' }"
   >
     <template #content>
       <CommunityCreationForm @close="isCreateCommunity = false" />
     </template>
+  </UModal>
+  <UModal v-model:open="addingChannel" :title="channelType === 'TEXT' ? 'Создать текстовый канал' : 'Создать голосовой канал'" :ui="{ content: 'w-[min(92vw,28rem)] rounded-2xl border border-[var(--rule)] bg-[var(--paper-2)]/90 shadow-[var(--shadow-float)] backdrop-blur-xl' }">
+    <template #body>
+      <form class="space-y-4" @submit.prevent="addChannel">
+        <label for="new-channel-name" class="block text-sm font-medium text-[var(--ink-1)]">Название канала</label>
+        <UInput id="new-channel-name" v-model="channelName" autofocus maxlength="100" placeholder="Например, общий" class="w-full" :disabled="channelBusy" />
+        <p v-if="channelError" role="alert" class="text-sm text-[var(--err)]">{{ channelError }}</p>
+        <div class="flex justify-end gap-2"><UButton type="button" label="Отмена" color="neutral" variant="ghost" @click="addingChannel = false" /><UButton type="submit" label="Создать" :loading="channelBusy" :disabled="!channelName.trim()" /></div>
+      </form>
+    </template>
+  </UModal>
+  <UModal v-model:open="addingMember" title="Добавить участника" :ui="{ content: 'w-[min(92vw,28rem)] rounded-2xl border border-[var(--rule)] bg-[var(--paper-2)]/90 shadow-[var(--shadow-float)] backdrop-blur-xl' }">
+    <template #body>
+      <form class="space-y-4" @submit.prevent="inviteMember">
+        <label for="new-member-tag" class="block text-sm font-medium text-[var(--ink-1)]">Тег пользователя</label>
+        <UInput id="new-member-tag" v-model="memberTag" autofocus placeholder="@тег участника" class="w-full" :disabled="memberBusy" />
+        <p v-if="memberError" role="alert" class="text-sm text-[var(--err)]">{{ memberError }}</p>
+        <div class="flex justify-end gap-2"><UButton type="button" label="Отмена" color="neutral" variant="ghost" @click="addingMember = false" /><UButton type="submit" label="Добавить" :loading="memberBusy" :disabled="!memberTag.trim()" /></div>
+      </form>
+    </template>
+  </UModal>
+  <UModal v-model:open="serverSettingsOpen" title="Настройки сервера" :ui="{ content: 'w-[min(92vw,42rem)] max-h-[85dvh] overflow-y-auto rounded-2xl border border-[var(--rule)] bg-[var(--paper-2)]/90 shadow-[var(--shadow-float)] backdrop-blur-xl' }">
+    <template #body><CommunitySettings @close="serverSettingsOpen = false" /></template>
   </UModal>
 
   <div v-if="activeFilter === 'servers'" class="space-y-2">
@@ -91,28 +132,32 @@ const handleSelectChat = async (chat: (typeof filteredChats.value)[number]) => {
       <p v-if="communityBusy" class="p-2 text-sm text-[var(--ink-2)]">Загрузка серверов…</p>
       <p v-else-if="!communities.length" class="p-2 text-sm text-[var(--ink-2)]">У вас пока нет серверов. Создайте первый.</p>
       <button v-for="community in communities" :key="community.id" type="button" class="flex w-full items-center gap-3 rounded-xl p-3 text-left hover:bg-[var(--paper-4)]" @click="openCommunity(community)">
-        <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-semibold text-[var(--on-accent)]">{{ community.name.slice(0, 2).toUpperCase() }}</span>
-        <span class="min-w-0"><span class="block truncate font-semibold">{{ community.name }}</span><span class="text-sm text-[var(--ink-2)]">{{ community.publicAccess ? 'Открытый сервер' : 'Закрытый сервер' }}</span></span>
+        <UAvatar v-if="community.avatarUrl" :src="mediaUrl(community.avatarUrl) ?? undefined" :alt="community.name" size="lg" />
+        <span v-else class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-semibold text-[var(--on-accent)]">{{ community.name.slice(0, 2).toUpperCase() }}</span>
+        <span class="min-w-0 flex-1"><span class="block truncate font-semibold">{{ community.name }}</span><span class="text-sm text-[var(--ink-2)]">{{ community.publicAccess ? 'Открытый сервер' : 'Закрытый сервер' }}</span></span><span v-if="communityUnread(community.id)" class="min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs font-semibold" :class="communityHasUnmutedUnread(community.id) ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'bg-[var(--paper-4)] text-[var(--ink-2)]'">{{ communityUnread(community.id) }}</span>
       </button>
     </template>
     <template v-else>
       <button type="button" class="px-2 py-1 text-sm text-[var(--accent)]" @click="selectedCommunity = null">‹ Все серверы</button>
-      <div class="flex items-center justify-between px-2 py-2"><strong>{{ selectedCommunity.name }}</strong><span class="flex gap-2"><button type="button" aria-label="Участники" @click="showingMembers = !showingMembers"><UIcon name="i-lucide-users" /></button><button v-if="myCommunityRole === 'OWNER' || myCommunityRole === 'ADMIN'" type="button" aria-label="Создать канал" class="text-xl text-[var(--ink-2)]" @click="addingChannel = !addingChannel">+</button></span></div>
-      <div v-if="showingMembers" class="space-y-2 rounded-xl bg-[var(--paper-3)] p-3">
-        <strong class="text-sm">Участники</strong>
-        <div v-for="member in communityMembers" :key="member.id" class="flex items-center justify-between gap-2 text-sm"><span class="truncate">{{ member.username }}</span><select v-if="myCommunityRole === 'OWNER' && member.role !== 'OWNER'" :value="member.role" class="bg-transparent text-xs" :aria-label="`Роль ${member.username}`" @change="changeMemberRole(member.id, $event)"><option value="MEMBER">Участник</option><option value="ADMIN">Администратор</option></select><span v-else class="text-xs text-[var(--ink-2)]">{{ member.role === 'OWNER' ? 'Владелец' : member.role === 'ADMIN' ? 'Администратор' : 'Участник' }}</span></div>
-        <form v-if="myCommunityRole === 'OWNER' || myCommunityRole === 'ADMIN'" class="flex gap-2" @submit.prevent="inviteMember"><input v-model="memberTag" class="min-w-0 flex-1 rounded-lg border border-[var(--rule)] bg-[var(--paper-2)] p-2 text-sm" placeholder="@тег участника"><UButton type="submit" icon="i-lucide-user-plus" aria-label="Добавить участника" /></form>
-      </div>
-      <div v-if="addingChannel" class="space-y-2 rounded-xl bg-[var(--paper-3)] p-3">
-        <input v-model="channelName" class="w-full rounded-lg border border-[var(--rule)] bg-[var(--paper-2)] p-2" placeholder="Название канала" maxlength="100">
-        <select v-model="channelType" class="w-full rounded-lg bg-[var(--paper-2)] p-2"><option value="TEXT">Текстовый</option><option value="VOICE">Голосовой</option></select>
-        <UButton label="Создать канал" @click="addChannel" />
-      </div>
+      <div class="flex items-center justify-between px-2 py-2"><strong class="min-w-0 truncate">{{ selectedCommunity.name }}</strong><span class="flex shrink-0"><UButton v-if="myCommunityRole === 'OWNER' || myCommunityRole === 'ADMIN'" type="button" icon="i-lucide-user-plus" color="neutral" variant="ghost" size="xs" aria-label="Добавить пользователя на сервер" @click="memberError = ''; addingMember = true" /><UButton v-if="myCommunityRole === 'OWNER'" type="button" icon="i-lucide-settings" color="neutral" variant="ghost" size="xs" aria-label="Настройки сервера" title="Настройки сервера" @click="serverSettingsOpen = true" /></span></div>
       <template v-for="kind in (['TEXT', 'VOICE'] as const)" :key="kind">
-        <div class="px-2 pt-3 text-xs font-semibold uppercase text-[var(--ink-3)]">{{ kind === 'TEXT' ? 'Текстовые' : 'Голосовые' }}</div>
-        <button v-for="channel in channels.filter(c => c.type === kind)" :key="channel.id" type="button" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[var(--ink-2)] hover:bg-[var(--paper-4)]" @click="openChannel(channel); emit('chatSelected')"><UIcon :name="kind === 'TEXT' ? 'i-lucide-hash' : 'i-lucide-volume-2'" />{{ channel.name }}</button>
+        <div class="flex items-center justify-between px-2 pt-3 text-xs font-semibold uppercase text-[var(--ink-3)]"><span>{{ kind === 'TEXT' ? 'Текстовые' : 'Голосовые' }}</span><UButton v-if="myCommunityRole === 'OWNER' || myCommunityRole === 'ADMIN'" type="button" icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" :aria-label="kind === 'TEXT' ? 'Создать текстовый канал' : 'Создать голосовой канал'" @click="openChannelForm(kind)" /></div>
+        <div v-for="channel in channels.filter(c => c.type === kind)" :key="channel.id">
+          <UContextMenu :items="kind === 'TEXT' ? channelMenu(channel) : []"><button type="button" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-[var(--ink-2)] hover:bg-[var(--paper-4)]" :class="selectedChannel?.id === channel.id ? 'bg-[var(--paper-3)] font-medium !text-[var(--ink-1)]' : ''" :aria-current="selectedChannel?.id === channel.id ? 'true' : undefined" @click="selectChannel(channel); emit('chatSelected')"><UIcon :name="kind === 'TEXT' ? 'i-lucide-hash' : 'i-lucide-volume-2'" /><span class="min-w-0 flex-1 truncate">{{ channel.name }}</span><UIcon v-if="channelStatuses[channel.id]?.muted" name="i-lucide-bell-off" class="h-3.5 w-3.5 shrink-0 text-[var(--ink-3)]" /><span v-if="channelStatuses[channel.id]?.unreadCount" class="min-w-5 rounded-full px-1.5 py-0.5 text-center text-xs font-semibold" :class="channelStatuses[channel.id]?.muted ? 'bg-[var(--paper-4)] text-[var(--ink-2)]' : 'bg-[var(--accent)] text-[var(--on-accent)]'">{{ channelStatuses[channel.id]?.unreadCount }}</span></button></UContextMenu>
+          <div v-if="kind === 'VOICE'" class="space-y-1 py-1 pl-9">
+            <div v-for="id in voiceParticipants[channel.id] || []" :key="id" class="flex min-w-0 items-center gap-2 px-1 py-0.5 text-sm text-[var(--ink-2)]">
+              <UAvatar :src="mediaUrl(memberById(id)?.avatarUrl) ?? undefined" :alt="memberById(id)?.username || 'Участник'" size="xs" :class="participants[id]?.speaking ? 'ring-2 ring-[var(--accent)]' : ''" />
+              <span class="truncate">{{ memberById(id)?.username || 'Участник' }}</span>
+            </div>
+          </div>
+        </div>
       </template>
     </template>
+  </div>
+
+  <div v-if="activeCall && joinedChannel" class="pointer-events-none fixed left-0 top-0 h-px w-px overflow-hidden opacity-0" aria-hidden="true">
+    <CallParticipantTile v-for="participant in Object.values(participants)" :key="participant.userId" :label="memberById(participant.userId)?.username || 'Участник'" :user-id="participant.userId" :audio-track="participant.tracks.audio" />
+    <CallParticipantTile v-for="participant in Object.values(participants).filter(p => p.tracks.screenAudio)" :key="`${participant.userId}-screen-audio`" :label="memberById(participant.userId)?.username || 'Участник'" :user-id="participant.userId" :audio-track="participant.tracks.screenAudio" is-screen />
   </div>
 
   <div

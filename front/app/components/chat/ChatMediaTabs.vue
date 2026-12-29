@@ -9,7 +9,8 @@ const props = withDefaults(defineProps<{
   chatId: string
   // Для группы: первая вкладка "Участники" (содержимое передаётся в слоте members)
   withMembers?: boolean
-}>(), { withMembers: false });
+  profile?: boolean
+}>(), { withMembers: false, profile: false });
 
 type Tab = "MEMBERS" | "IMAGE" | "VIDEO" | "LINKS";
 type MediaEntry = { id: string, url: string, type: AttachmentType, createdAt: string };
@@ -97,7 +98,10 @@ watch(
 
 <template>
   <div class="flex h-full min-h-0 w-full flex-col">
-    <UTabs v-model="tab" :items="tabs" :content="false" color="primary" class="w-full shrink-0" />
+    <div v-if="profile" role="tablist" aria-label="Медиа чата" class="flex shrink-0 gap-5 border-b border-[var(--rule)]">
+      <button v-for="item in tabs" :key="item.value" type="button" role="tab" :aria-selected="tab === item.value" class="border-b-2 px-0 pb-2 text-sm transition-colors" :class="tab === item.value ? 'border-[var(--accent)] font-semibold text-[var(--ink-1)]' : 'border-transparent text-[var(--ink-2)] hover:text-[var(--ink-1)]'" @click="tab = item.value as Tab">{{ item.label }}</button>
+    </div>
+    <UTabs v-else v-model="tab" :items="tabs" :content="false" color="primary" class="w-full shrink-0" />
 
     <div v-if="tab === 'MEMBERS'" class="mt-3 min-h-0 flex-1 overflow-y-auto">
       <slot name="members" />

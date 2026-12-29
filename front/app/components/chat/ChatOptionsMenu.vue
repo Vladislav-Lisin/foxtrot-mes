@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
+import { uploadDefaultChatBackground, resetDefaultChatBackground } from "~/api/settings";
 
 const emit = defineEmits<{
   openSearch: []
   openGroupInfo: []
 }>();
 
-const { selectedChat, uploadBackground, resetBackground, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone, togglePin, leaveGroup } = useChats();
+const { selectedChat, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone, togglePin, leaveGroup } = useChats();
+const { user, setUser } = useUserState();
+const { wallpaper, selectWallpaper } = useWallpaper();
 const toast = useToast();
 
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -25,8 +28,10 @@ const onFileSelected = async (event: Event) => {
 
   busy.value = true;
   try {
-    await uploadBackground(file);
-    toast.add({ title: "Фон чата обновлён", color: "success" });
+    const result = await uploadDefaultChatBackground(file);
+    if (user.value) setUser({ ...user.value, defaultBackgroundUrl: result.defaultBackgroundUrl });
+    selectWallpaper("custom");
+    toast.add({ title: "Фон приложения обновлён", color: "success" });
   } catch (e) {
     toast.add({ title: "Не удалось загрузить фон", description: e instanceof Error ? e.message : String(e), color: "error" });
   } finally {
@@ -37,8 +42,10 @@ const onFileSelected = async (event: Event) => {
 const handleResetBackground = async () => {
   busy.value = true;
   try {
-    await resetBackground();
-    toast.add({ title: "Фон чата сброшен", color: "success" });
+    const result = await resetDefaultChatBackground();
+    if (user.value) setUser({ ...user.value, defaultBackgroundUrl: result.defaultBackgroundUrl });
+    selectWallpaper("paper");
+    toast.add({ title: "Фон приложения сброшен", color: "success" });
   } catch (e) {
     toast.add({ title: "Не удалось сбросить фон", description: e instanceof Error ? e.message : String(e), color: "error" });
   } finally {
@@ -140,9 +147,9 @@ const menuItems = computed(() => {
           onSelect: handleTogglePin,
         }]
       : []),
-    { label: "Сменить фон чата", icon: "i-lucide-image", onSelect: triggerBackgroundPicker },
-    ...(chat?.backgroundUrl
-      ? [{ label: "Сбросить фон чата", icon: "i-lucide-image-off", onSelect: handleResetBackground }]
+    { label: "Сменить фон приложения", icon: "i-lucide-image", onSelect: triggerBackgroundPicker },
+    ...(wallpaper.value === "custom"
+      ? [{ label: "Сбросить фон приложения", icon: "i-lucide-image-off", onSelect: handleResetBackground }]
       : []),
     { label: "Поиск по сообщениям", icon: "i-lucide-search", onSelect: () => emit("openSearch") },
   ]];

@@ -24,4 +24,5 @@ EXPOSE 4000
 EXPOSE 40000-49999/udp
 EXPOSE 40000-49999/tcp
 
+USER node
 CMD ["node", "dist/index.js"]

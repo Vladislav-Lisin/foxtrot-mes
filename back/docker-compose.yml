@@ -8,9 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      # 5432 на хосте уже занят локальным systemd-сервисом postgresql - наружу торчит 5433,
-      # backend внутри compose-сети всё равно ходит на postgres:5432, это не задевает.
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -25,6 +23,7 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: foxtrot-backend
+    user: "${FOXTROT_BACKEND_USER:-1000:1000}"
     restart: unless-stopped
     # Тоже network_mode: host - см. подробный комментарий у media-service ниже. Изначально
     # тут была попытка достучаться до host-networked media-service через host.docker.internal/
@@ -33,27 +32,33 @@ services:
     # iptables/FORWARD-чейн просто не пропускает трафик от bridge-контейнера к процессу,
     # слушающему напрямую на хосте. host-networking для backend тоже полностью убирает эту
     # прослойку - localhost внутри контейнера теперь и есть настоящий localhost хоста.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     network_mode: host
     environment:
       # postgres по-прежнему на обычной bridge-сети и публикует 5433 на хосте (см. "ports:"
       # у postgres) - при network_mode: host backend видит этот порт как свой localhost.
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5433/${POSTGRES_DB:-foxtrot}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5433/${POSTGRES_DB:-foxtrot}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
       SPRING_JPA_SHOW_SQL: ${SPRING_JPA_SHOW_SQL:-false}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-900000}
       CALL_JWT_SECRET: ${CALL_JWT_SECRET:?set CALL_JWT_SECRET in .env}
       CALL_JWT_EXPIRATION: ${CALL_JWT_EXPIRATION:-60000}
       # media-service тоже на network_mode: host - тот же localhost.
-      MEDIA_SERVICE_BASE_URL: http://localhost:4000
+      MEDIA_SERVICE_BASE_URL: http://127.0.0.1:4000
       # А это то, что уходит в браузер (CallResponse.mediaServiceUrl) - должен быть
       # реально достижим с клиента, localhost:4000 работает только при локальном docker-compose
       MEDIA_SERVICE_PUBLIC_URL: ${MEDIA_SERVICE_PUBLIC_URL:-http://localhost:4000}
       MEDIA_SERVICE_INTERNAL_SECRET: ${MEDIA_SERVICE_INTERNAL_SECRET:?set MEDIA_SERVICE_INTERNAL_SECRET in .env}
+      APP_ADMIN_PASSWORD_HASH: ${APP_ADMIN_PASSWORD_HASH:-}
+      APP_ADMIN_BOOTSTRAP_EMAIL: ${APP_ADMIN_BOOTSTRAP_EMAIL:-}
       APP_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS: ${APP_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
       APP_CORS_ALLOWED_ORIGIN_PATTERNS: ${APP_CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+      SERVER_ADDRESS: 127.0.0.1
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
       PORT: 8080
       # Сервер маленький (1 CPU / ~1.8 ГБ RAM) - JVM по умолчанию может отъесть больше,
       # чем реально нужно приложению такого размера, не оставляя памяти Postgres/
@@ -90,6 +95,8 @@ services:
     # который Docker не всегда включает сам. network_mode: host убирает Docker NAT из
     # уравнения полностью - тот же приём уже применён ниже для coturn/nginx по той же
     # причине (широкий диапазон портов + WebRTC не дружит с обычным Docker-проброс).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     network_mode: host
     environment:
       PORT: 4000
@@ -97,7 +104,7 @@ services:
       MEDIA_SERVICE_INTERNAL_SECRET: ${MEDIA_SERVICE_INTERNAL_SECRET:?set MEDIA_SERVICE_INTERNAL_SECRET in .env}
       # localhost, а не "backend" - с network_mode: host своего DNS-имени в compose-сети нет,
       # только реальный хост. backend публикует 8080 на хосте (см. "ports:" у backend).
-      SPRING_BOOT_INTERNAL_URL: http://localhost:8080
+      SPRING_BOOT_INTERNAL_URL: http://127.0.0.1:8080
       MEDIASOUP_RTC_MIN_PORT: ${MEDIASOUP_RTC_MIN_PORT:-40000}
       MEDIASOUP_RTC_MAX_PORT: ${MEDIASOUP_RTC_MAX_PORT:-49999}
       # НЕ 127.0.0.1 - см. подробный комментарий в back/.env.example. Firefox (и не только)
@@ -133,10 +140,12 @@ services:
     # Тот же network_mode: host, что и у остальных - nginx (профиль proxy) ожидает найти
     # его на 127.0.0.1:3000 (см. nginx.conf), плюс так проще всего: не нужно тащить свой
     # docker-compose.yml из front/ отдельным проектом.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     network_mode: host
     environment:
       NODE_ENV: production
-      HOST: 0.0.0.0
+      HOST: 127.0.0.1
       PORT: 3000
       # Тот же домен, что и у сайта целиком - nginx проксирует /auth|chats|settings|calls
       # на backend в рамках ОДНОГО origin, отдельный CORS-запрос на другой хост не нужен.

@@ -1,15 +1,18 @@
 <script setup lang="ts">
+import { mediaUrl } from "~/api/apiBase";
 type Tile = {
   key: string
   videoTrack?: MediaStreamTrack
   audioTrack?: MediaStreamTrack
+  avatar?: string | null
   label: string
   isLocal?: boolean
   isScreen?: boolean
   speaking?: boolean
+  userId?: string
 }
 
-const { activeCall, participants, connecting, reconnecting, reconnectFailed, iceRestarting, networkOnline, myGroup, localTracks, screenSharing, micEnabled, cameraEnabled, isGuest, myCallUserId, callNames, guestName } = useCall();
+const { activeCall, participants, connecting, reconnecting, reconnectFailed, iceRestarting, networkOnline, myGroup, localTracks, screenSharing, micEnabled, cameraEnabled, isGuest, myCallUserId, selfSpeaking, callNames, callAvatars, guestName } = useCall();
 
 // Своё имя: у гостя - то, что он ввёл, у авторизованного - ник
 const myName = computed(() => (isGuest.value ? (guestName.value || "Гость") : (user.value?.username ?? "Вы")));
@@ -38,6 +41,7 @@ const elapsedLabel = computed(() => {
 const { user } = useUserState();
 const { chatPreviews } = useChats();
 const toast = useToast();
+const chatOpen = ref(false);
 
 const copyCallLink = async () => {
   if (!activeCall.value) return;
@@ -57,9 +61,6 @@ const copyCallLink = async () => {
 // в списке участников она всё равно никогда не всплывёт вторым тайлом "я же, но с другим лейблом".
 const participantList = computed(() => Object.values(participants.value).filter(p => p.userId !== user.value?.id && p.userId !== myCallUserId.value));
 
-// Резолвим имя только по уже известным партнёрам из чатов - для звонков без общего
-// чата (standalone-встречи) полноценного справочника пользователей у клиента нет,
-// не тянем ради этого новый бэкенд-эндпоинт. Фолбэк - короткий, а не полный UUID.
 const participantLabel = (userId: string) => {
   const guest = callNames.value[userId];
   if (guest) return guest;
@@ -78,6 +79,8 @@ const allTiles = computed<Tile[]>(() => {
   const tiles: Tile[] = [
     {
       key: "self-camera",
+      speaking: selfSpeaking.value && micEnabled.value && !reconnecting.value,
+      avatar: isGuest.value ? null : mediaUrl(user.value?.avatarUrl),
       videoTrack: localTracks.camera,
       audioTrack: localTracks.audio,
       label: `${myName.value} (вы)`,
@@ -90,9 +93,9 @@ const allTiles = computed<Tile[]>(() => {
     tiles.push({ key: "self-screen", videoTrack: localTracks.screen, audioTrack: localTracks.screenAudio, label: `${myName.value} - экран`, isLocal: true, isScreen: true });
   }
   for (const p of participantList.value) {
-    tiles.push({ key: `${p.userId}-camera`, videoTrack: p.tracks.camera, audioTrack: p.tracks.audio, label: participantLabel(p.userId), speaking: p.speaking });
+    tiles.push({ key: `${p.userId}-camera`, userId: p.userId, avatar: mediaUrl(callAvatars.value[p.userId] ?? chatPreviews.value.find(c => c.partnerId === p.userId)?.avatar), videoTrack: p.tracks.camera, audioTrack: p.tracks.audio, label: participantLabel(p.userId), speaking: p.speaking });
     if (p.tracks.screen) {
-      tiles.push({ key: `${p.userId}-screen`, videoTrack: p.tracks.screen, audioTrack: p.tracks.screenAudio, label: `${participantLabel(p.userId)} - экран`, isScreen: true });
+      tiles.push({ key: `${p.userId}-screen`, userId: p.userId, videoTrack: p.tracks.screen, audioTrack: p.tracks.screenAudio, label: `${participantLabel(p.userId)} - экран`, isScreen: true });
     }
   }
   return tiles;
@@ -148,7 +151,8 @@ const toggleFullscreen = async () => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col bg-[var(--paper-0)] text-[var(--ink-1)]" data-theme="call">
+  <div class="flex h-full min-h-0 flex-col bg-[var(--paper-0)] text-[var(--ink-1)] sm:flex-row" data-theme="call">
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col">
     <div v-if="activeCall && !connecting" class="flex shrink-0 justify-center py-1 text-sm tabular-nums text-[var(--ink-2)]">
       {{ elapsedLabel }}
     </div>
@@ -156,16 +160,19 @@ const toggleFullscreen = async () => {
       Подключение...
     </div>
 
-    <div v-else-if="spotlightTile" class="flex min-h-0 flex-1 flex-col-reverse gap-2 overflow-hidden p-2 sm:flex-row">
+    <div class="flex min-h-0 flex-1 flex-col">
+    <div v-if="!connecting && spotlightTile" class="flex min-h-0 flex-1 flex-col-reverse gap-2 overflow-hidden p-2 sm:flex-row">
       <div class="flex flex-none gap-2 overflow-x-auto sm:w-44 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto">
         <div v-for="tile in sideTiles" :key="tile.key" class="h-20 w-32 flex-none sm:h-24 sm:w-full">
           <CallParticipantTile
             :video-track="tile.videoTrack"
             :audio-track="tile.audioTrack"
+            :avatar="tile.avatar"
             :label="tile.label"
             :is-local="tile.isLocal"
             :is-screen="tile.isScreen"
             :speaking="tile.speaking"
+            :user-id="tile.userId"
           />
         </div>
       </div>
@@ -176,6 +183,7 @@ const toggleFullscreen = async () => {
           :audio-track="spotlightTile.audioTrack"
           :label="spotlightTile.label"
           :is-local="spotlightTile.isLocal"
+          :user-id="spotlightTile.userId"
           is-screen
         />
         <UButton
@@ -190,17 +198,20 @@ const toggleFullscreen = async () => {
       </div>
     </div>
 
-    <div v-else class="grid min-h-0 flex-1 auto-rows-fr gap-2 overflow-hidden p-2" :style="gridStyle">
+    <div v-else-if="!connecting" class="grid min-h-0 flex-1 auto-rows-fr gap-2 overflow-hidden p-2" :style="gridStyle">
       <CallParticipantTile
         v-for="tile in allTiles"
         :key="tile.key"
         :video-track="tile.videoTrack"
         :audio-track="tile.audioTrack"
+        :avatar="tile.avatar"
         :label="tile.label"
         :is-local="tile.isLocal"
         :is-screen="tile.isScreen"
         :speaking="tile.speaking"
+        :user-id="tile.userId"
       />
+    </div>
     </div>
 
     <div v-if="reconnecting" class="mx-auto mb-2 flex w-[min(92%,40rem)] items-center justify-center gap-2 rounded-lg border border-[var(--accent-line)] bg-[var(--warn-soft)] px-4 py-2 text-sm text-[var(--accent)]">
@@ -218,11 +229,14 @@ const toggleFullscreen = async () => {
 
     <div v-if="activeCall" class="flex items-center justify-center gap-2 px-4 pb-1">
       <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-link" label="Скопировать ссылку на звонок" @click="copyCallLink" />
+      <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-message-square" :label="chatOpen ? 'Скрыть чат' : 'Чат'" @click="chatOpen = !chatOpen" />
     </div>
     <div v-if="myGroup" class="px-4 pb-2 text-center text-sm text-[var(--ink-3)]">
       Ваша группа: <UBadge :label="myGroup" variant="soft" />
     </div>
 
     <CallControls />
+    </section>
+    <CallChat v-if="chatOpen" class="min-h-0 w-full flex-1 sm:w-[min(30vw,440px)] sm:flex-none" />
   </div>
 </template>

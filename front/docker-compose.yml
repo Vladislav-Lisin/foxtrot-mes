@@ -6,10 +6,10 @@ services:
       dockerfile: Dockerfile
       target: runner
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - NODE_ENV=production
-      - NUXT_PUBLIC_API_BASE=http://host.docker.internal:8080
+      - NUXT_PUBLIC_API_BASE=http://localhost:8080
     restart: unless-stopped
 
   dev:
@@ -19,13 +19,13 @@ services:
       target: base
     command: ["pnpm", "dev", "--hostname", "0.0.0.0", "--port", "3000"]
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./:/app:cached
       - /app/node_modules
     environment:
       - NODE_ENV=development
-      - NUXT_PUBLIC_API_BASE=http://host.docker.internal:8080
+      - NUXT_PUBLIC_API_BASE=http://localhost:8080
     stdin_open: true
     tty: true
     profiles:

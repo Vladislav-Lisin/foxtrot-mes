@@ -3,7 +3,7 @@ export default defineNuxtConfig({
 
   modules: ["@nuxt/eslint", "@nuxt/ui", "@pinia/nuxt", "@nuxt/image"],
   devtools: {
-    enabled: true,
+    enabled: false,
   },
 
   app: {
@@ -28,19 +28,15 @@ export default defineNuxtConfig({
   css: ["~/assets/css/main.css"],
 
   colorMode: {
-    preference: "light",
-    fallback: "light",
-    storageKey: "foxtrot-color-mode"
+    preference: "dark",
+    fallback: "dark",
+    storageKey: "foxtrot-color-mode-v2"
   },
 
   runtimeConfig: {
     public: {
-      apiBase: "https://foxtrot-backend-4s11.onrender.com",
+      apiBase: "http://localhost:8080",
     },
-  },
-
-  routeRules: {
-    "/": { prerender: true },
   },
 
   compatibilityDate: "2025-01-15",

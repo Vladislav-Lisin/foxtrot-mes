@@ -17,6 +17,17 @@ function positiveInteger(name: string, fallback: number): number {
   return value;
 }
 
+// For the local test stack, choose an address currently assigned to the host.
+// A stale hard-coded LAN address makes signaling work while ICE never connects.
+const localUi = process.env.PORT === "14000" &&
+  ["http://localhost:18080", "http://127.0.0.1:18080"].includes(process.env.SPRING_BOOT_INTERNAL_URL ?? "");
+const localAddresses = Object.values(os.networkInterfaces()).flatMap(entries => entries ?? [])
+  .filter(entry => entry.family === "IPv4" && !entry.internal && !entry.address.startsWith("169.254."));
+const configuredIp = process.env.MEDIASOUP_ANNOUNCED_IP;
+const localAnnouncedIp = localAddresses.some(entry => entry.address === configuredIp)
+  ? configuredIp
+  : localAddresses.find(entry => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(entry.address))?.address;
+
 export const config = {
   httpPort: Number(process.env.PORT ?? 4000),
 
@@ -38,7 +49,7 @@ export const config = {
     rtcMaxPort: Number(process.env.MEDIASOUP_RTC_MAX_PORT ?? 49999),
     listenIp: process.env.MEDIASOUP_LISTEN_IP ?? "0.0.0.0",
     // undefined в локальной разработке; в проде обязателен (публичный IP сервера)
-    announcedIp: process.env.MEDIASOUP_ANNOUNCED_IP || undefined,
+    announcedIp: localUi ? localAnnouncedIp : configuredIp || undefined,
   },
 
   // TURN нужен клиентам за строгим NAT/файрволом, которым прямой UDP до media-service

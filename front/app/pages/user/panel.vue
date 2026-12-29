@@ -3,6 +3,8 @@ import UserAccountStatusPanel from "~/components/accountSettings/UserAccountStat
 import DialogWindow from "~/components/chat/DialogWindow.vue";
 import ChatSidebar from "~/components/chatNavigation/ChatSidebar.vue";
 import CommunityChannelView from "~/components/communities/CommunityChannelView.vue";
+import CommunityVoiceControls from "~/components/communities/CommunityVoiceControls.vue";
+import CommunityMembersPanel from "~/components/communities/CommunityMembersPanel.vue";
 import { navigateTo } from "#app";
 
 const { user, isAuthReady } = useUserState();
@@ -62,6 +64,7 @@ watch(
       </div>
 
       <ChatSidebar class="min-h-0 flex-1" @chat-selected="closeSidebar" />
+      <ClientOnly><CommunityVoiceControls /></ClientOnly>
       <UserAccountStatusPanel />
     </aside>
 
@@ -75,6 +78,7 @@ watch(
         @open-sidebar="openSidebar"
       />
       <CommunityChannelView v-else @open-sidebar="openSidebar" />
+      <CommunityMembersPanel v-if="activeFilter === 'servers' && selectedCommunity" />
       <template #fallback>
         <div class="relative min-h-0 min-w-0 flex-1 rounded-xl bg-[var(--paper-2)]" />
       </template>

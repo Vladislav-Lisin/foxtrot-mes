@@ -69,7 +69,7 @@ const handleEnd = async () => {
 
 <template>
   <div class="flex justify-center px-3 pb-3 pt-1">
-    <div class="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--rule-strong)] bg-[var(--paper-3)] p-2 shadow-[var(--shadow-2)]">
+    <div class="call-glass">
       <UButton
         :color="micEnabled ? 'primary' : 'neutral'"
         variant="soft"
@@ -101,7 +101,7 @@ const handleEnd = async () => {
         @click="toggleScreenShare"
       />
 
-      <div class="mx-2 flex items-center gap-1">
+      <div class="room-colors">
         <UButton
           v-for="opt in groupOptions"
           :key="opt.key"
@@ -109,6 +109,9 @@ const handleEnd = async () => {
           :variant="myGroup === opt.group ? 'solid' : 'outline'"
           :color="groupColor(opt.group)"
           :label="opt.key"
+          :aria-pressed="myGroup === opt.group"
+          :class="'room-' + opt.group"
+          class="room-number"
           @click="switchGroup(opt.group)"
         />
         <UButton
@@ -163,3 +166,37 @@ const handleEnd = async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.call-glass {
+  position:relative; isolation:isolate;
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; padding:12px 16px;
+  border:1px solid #ffffff38; border-radius:calc(var(--ui-radius)*2.5);
+  background:radial-gradient(ellipse at 12% 0%,#dce8f512,transparent 48%),
+    linear-gradient(170deg,#ffffff17 0%,#ffffff04 46%,#00000026 54%,#ffffff0d 100%),#242a33b8;
+  -webkit-backdrop-filter:blur(28px) saturate(145%);
+  backdrop-filter:blur(28px) saturate(145%);
+  box-shadow:inset 0 1px 0 #ffffff30,inset 0 -1px 0 #ffffff18,0 8px 24px #00000052;
+}
+.call-glass::before {
+  content:""; position:absolute; pointer-events:none; inset:3px; border-radius:inherit;
+  border-top:1px solid #ffffff24; border-bottom:1px solid #ffffff0d;
+}
+.call-glass > button { box-shadow:inset 0 1px 0 #ffffff14,0 2px 4px #00000020; }
+.room-colors {
+  display:flex; align-items:center; gap:4px; padding-inline:8px;
+  border-inline:1px solid var(--rule);
+}
+.room-number {
+  color:var(--room-color) !important; border:1px solid var(--room-color) !important;
+  background:color-mix(in srgb,var(--room-color) 16%,transparent) !important;
+  box-shadow:inset 0 1px 0 #ffffff22,0 0 9px color-mix(in srgb,var(--room-color) 18%,transparent);
+}
+.room-green { --room-color:#64c995; }
+.room-blue { --room-color:#6faaff; }
+.room-red { --room-color:#ff747f; }
+.room-yellow { --room-color:#e8bc5c; }
+.room-number[aria-pressed="true"], .room-number[data-active] {
+  background:var(--room-color) !important; color:#15171d !important;
+}
+</style>

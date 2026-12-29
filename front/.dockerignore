@@ -10,3 +10,7 @@ pnpm-debug.log*
 dist
 coverage
 *.log
+
+.env
+.env.*
+.nuxt

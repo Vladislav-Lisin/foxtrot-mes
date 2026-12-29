@@ -336,3 +336,15 @@ export const deleteChatForEveryone = async (chatId: string) => {
     throw new Error(await extractErrorMessage(response, "Не удалось удалить чат для всех"));
   }
 };
+
+export const sendChatMessage = async (chatId: string, payload: Omit<import("~/types/chat").SendMessageRequest, "chatId">) => {
+  const response = await secureFetch(`${apiBase()}/chats/${chatId}/messages`, { method: "POST", body: JSON.stringify(payload) });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось отправить сообщение"));
+  return await response.json() as import("~/types/chat").ChatMessage;
+};
+
+export const getChatMessage = async (chatId: string, messageId: string) => {
+  const response = await secureFetch(`${apiBase()}/chats/${chatId}/messages/${messageId}`);
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Исходное сообщение недоступно"));
+  return await response.json() as import("~/types/chat").ChatHistoryMessage;
+};

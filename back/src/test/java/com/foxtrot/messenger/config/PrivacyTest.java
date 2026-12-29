@@ -52,6 +52,23 @@ class PrivacyTest {
 
     @Autowired com.foxtrot.messenger.services.ChatService chats;
 
+    @Test void uploadQuotaAppliesAcrossRequestsAndResetsAtDayBoundary() throws Exception {
+        join();
+        String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        String path = "/chats/" + chat + "/encrypted-attachments";
+        var file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "private.enc", "application/octet-stream", new byte[32]);
+        db.update("insert into upload_budgets(user_id, day, bytes) values (?, current_date, ?)",
+                user.getId(), 524288000L - 32);
+        mvc.perform(multipart(path).file(file).param("type", "IMAGE").header("Authorization", access))
+                .andExpect(status().isOk());
+        mvc.perform(multipart(path).file(file).param("type", "IMAGE").header("Authorization", access))
+                .andExpect(status().isTooManyRequests());
+        db.update("update upload_budgets set day=current_date-1 where user_id=?", user.getId());
+        mvc.perform(multipart(path).file(file).param("type", "IMAGE").header("Authorization", access))
+                .andExpect(status().isOk());
+    }
+
     @Test void encryptedMessagesAreOpaqueAndBoundToTheChatRoster() throws Exception {
         join();
         String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());

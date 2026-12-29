@@ -11,6 +11,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.util.WebUtils;
 
 @Configuration
 public class UploadQuota implements WebMvcConfigurer, HandlerInterceptor {
@@ -34,7 +35,8 @@ public class UploadQuota implements WebMvcConfigurer, HandlerInterceptor {
         if (authentication == null || !(authentication.getPrincipal() instanceof UserPrincipal user)) return true;
 
         long size;
-        if (request instanceof MultipartHttpServletRequest multipart) {
+        var multipart = WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
+        if (multipart != null) {
             size = multipart.getMultiFileMap().values().stream()
                     .flatMap(java.util.Collection::stream).mapToLong(file -> file.getSize()).sum();
         } else if (request.getRequestURI().endsWith("/voice") && "POST".equals(request.getMethod())) {

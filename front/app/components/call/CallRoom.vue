@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { conferenceFragment } from "~/api/callEncryption";
 import { mediaUrl } from "~/api/apiBase";
 type Tile = {
   key: string
@@ -45,7 +46,7 @@ const chatOpen = ref(false);
 
 const copyCallLink = async () => {
   if (!activeCall.value) return;
-  const link = `${location.origin}/call/${activeCall.value.callId}`;
+  const link = `${location.origin}/call/${activeCall.value.callId}${conferenceFragment(activeCall.value.callId)}`;
   try {
     await navigator.clipboard.writeText(link);
     toast.add({ title: "Ссылка скопирована", color: "success" });

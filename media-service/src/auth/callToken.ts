@@ -11,7 +11,7 @@ export interface CallTokenPayload {
  * sub = userId, claim "callId" = callId, подписан call.jwt.secret (= CALL_JWT_SECRET здесь).
  * Кидает исключение на невалидной подписи/истёкшем токене - вызывающий код должен это ловить.
  */
-export function verifyCallToken(token: string, allowExpired = false): CallTokenPayload {
+export function verifyCallToken(token: string, allowExpired = false): CallTokenPayload & { issuedAt: number } {
   const decoded = jwt.verify(token, config.callJwtSecret, { ignoreExpiration: allowExpired }) as jwt.JwtPayload;
 
   const userId = decoded.sub;
@@ -21,7 +21,8 @@ export function verifyCallToken(token: string, allowExpired = false): CallTokenP
     throw new Error("Malformed call token: missing sub/callId");
   }
 
-  return { userId, callId };
+  if (typeof decoded.iat !== "number") throw new Error("Missing issued time");
+  return { userId, callId, issuedAt: decoded.iat };
 }
 
 /** Untrusted identity hint; callers must verify the signature before accepting it. */

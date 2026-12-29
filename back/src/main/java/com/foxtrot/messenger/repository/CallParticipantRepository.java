@@ -11,5 +11,6 @@ public interface CallParticipantRepository extends JpaRepository<CallParticipant
     List<CallParticipant> findByCallId(UUID callId);
     Optional<CallParticipant> findByCallIdAndUserIdAndLeftAtIsNull(UUID callId, UUID userId);
     boolean existsByCallIdAndUserIdAndLeftAtIsNull(UUID callId, UUID userId);
+    boolean existsByCallIdAndGuestGrantAndLeftAtIsNull(UUID callId, String guestGrant);
     long countByCallIdAndLeftAtIsNull(UUID callId);
 }

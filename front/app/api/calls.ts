@@ -89,7 +89,7 @@ export type CallInfo = {
   active: boolean
   standalone: boolean
   requiresPassword: boolean
-  ownerId: string
+  ownerId: string | null
 }
 
 // Без авторизации: страница входа гостя узнаёт, нужен ли пароль

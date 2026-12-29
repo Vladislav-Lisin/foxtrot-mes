@@ -10,6 +10,8 @@ export type CallResponse = {
   startedAt: string
   // null в ответе на getCall (просмотр до входа) - токен выдаётся только на реальном join
   callToken: string | null
+  guestGrant?: string | null
+  standalone: boolean
   mediaServiceUrl: string
   roomId: string | null
 }

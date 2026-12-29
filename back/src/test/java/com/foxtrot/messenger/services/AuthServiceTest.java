@@ -57,7 +57,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(userRepository, userMapper, roleRepository, jwtService, refreshTokenService,
-                pendingRegistrationRepository, emailSender);
+                pendingRegistrationRepository, emailSender, mock(TwoFactorService.class));
     }
 
     private RegisterRequest registerRequest(String username, String email) {

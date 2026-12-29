@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest(properties={"app.uploads.dir=target/references-test", "server.port=0"})
+@SpringBootTest(properties={"app.uploads.dir=target/references-test", "server.port=0", "app.private.require-encryption=false"})
 @Transactional
 class MessageReferencesPersistenceTest {
     @Autowired ChatService service;

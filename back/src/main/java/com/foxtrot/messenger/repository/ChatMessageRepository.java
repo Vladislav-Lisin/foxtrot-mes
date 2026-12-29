@@ -47,10 +47,19 @@ public interface ChatMessageRepository extends JpaRepository<Message, UUID> {
     @Transactional
     @Query("""
     update Message m
-    set m.isDeleted = true, m.attachmentUrl = null, m.attachmentType = null
+    set m.isDeleted = true, m.content = :empty, m.attachmentUrl = null, m.attachmentType = null,
+        m.quoteText = null, m.replyToId = null, m.forwardAuthor = null, m.forwardAuthorId = null
     where m.chatId = :chatId
 """)
-    void softDeleteAllByChatId(UUID chatId);
+    void clearChatContent(UUID chatId, byte[] empty);
+
+    default void softDeleteAllByChatId(UUID chatId) {
+        clearChatContent(chatId, new byte[0]);
+    }
+
+    @Modifying
+    @Query("update Message m set m.quoteText = null where m.chatId = :chatId and m.replyToId = :messageId")
+    void clearQuotesOf(UUID chatId, UUID messageId);
 
     // Пути вложений чата - чтобы удалить сами файлы вместе с перепиской
     // Полное удаление сообщений чата - только когда в группе не осталось ни одного участника

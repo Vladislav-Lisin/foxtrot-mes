@@ -17,6 +17,8 @@ public class CallResponse {
 
     // null в ответе на GET /calls/{id} (превью до входа) - токен выдаётся только при join
     private String callToken;
+    private String guestGrant;
+    private boolean standalone;
     private String mediaServiceUrl;
     private String roomId;
 }

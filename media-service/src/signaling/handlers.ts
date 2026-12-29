@@ -20,6 +20,12 @@ type Handler = (room: Room, participant: Participant, payload: any) => Promise<u
 // (это и есть весь смысл групп/switch-group), и проактивно шлёт new-consumer; клиент
 // только резюмирует через resume-consumer, когда готов принимать.
 const handlers: Record<string, Handler> = {
+  "frame-key": (room, participant, payload: { envelope?: string }) => {
+    if (typeof payload?.envelope !== "string" || !payload.envelope.startsWith("ft1:") || payload.envelope.length > 64000) {
+      throw new Error("Invalid frame key");
+    }
+    room.broadcast({ type: "frame-key", payload: { sender: participant.userId, envelope: payload.envelope } }, participant.userId);
+  },
   join: handleJoin,
   "get-rtp-capabilities": handleGetRtpCapabilities,
   "create-transport": handleCreateTransport,

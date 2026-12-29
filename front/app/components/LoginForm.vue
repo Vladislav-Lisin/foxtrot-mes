@@ -6,7 +6,8 @@ import { useUserState } from "~/composables/userState";
 
 const { setUser } = useUserState();
 
-const fields: AuthFormField[] = [
+const needsCode = ref(false);
+const fields = computed<AuthFormField[]>(() => [
   {
     name: "email",
     type: "email",
@@ -21,9 +22,11 @@ const fields: AuthFormField[] = [
     placeholder: "Введите пароль",
     required: true,
   },
-];
+  ...(needsCode.value ? [{ name: "code", type: "text" as const, label: "Код из приложения или резервный код", required: true }] : []),
+]);
 
 const schema = z.object({
+  code: z.string().optional(),
   email: z.email("Некорректный email"),
   password: z
     .string("Необходимо ввести корректный пароль")
@@ -42,6 +45,7 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
     const result = await loginUser({
       email: payload.data.email,
       password: payload.data.password,
+      code: payload.data.code?.trim(),
     });
 
     if (result.user) {
@@ -51,7 +55,10 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
     // успех → редирект
     navigateTo("/user/panel");
   } catch (e: unknown) {
-    if (e instanceof Error) {
+    if (e instanceof Error && e.message === "TWO_FACTOR_REQUIRED") {
+      needsCode.value = true;
+      error.value = "Введите одноразовый код";
+    } else if (e instanceof Error) {
       error.value = e.message
     } else {
       error.value = "Ошибка регистрации"

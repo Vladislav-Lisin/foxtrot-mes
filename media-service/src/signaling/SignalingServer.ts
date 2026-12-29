@@ -136,8 +136,9 @@ async function authenticate(ws: WebSocket, text: string): Promise<{ room: Room; 
 
   let userId: string;
   let callId: string;
+  let issuedAt: number;
   try {
-    ({ userId, callId } = verifyCallToken(token, canResume && !!existing?.isDetached));
+    ({ userId, callId, issuedAt } = verifyCallToken(token, canResume && !!existing?.isDetached));
   } catch (e) {
     console.log("[ws] rejected: invalid/expired call token");
     ws.close(4401, "Invalid or expired token");
@@ -152,6 +153,22 @@ async function authenticate(ws: WebSocket, text: string): Promise<{ room: Room; 
 
   if (userId !== tokenIdentity.userId || callId !== tokenIdentity.callId) {
     ws.close(4401, "Invalid call token");
+    return null;
+  }
+
+  try {
+    const admission = await fetch(`${config.springBootInternalUrl}/internal/calls/${callId}/admission`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Internal-Secret": config.internalSecret },
+      body: JSON.stringify({ userId, issuedAt }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!admission.ok || roomManager.getRoom(callId) !== room || ws.readyState !== ws.OPEN) {
+      ws.close(4403, "Call access revoked");
+      return null;
+    }
+  } catch {
+    ws.close(1013, "Admission service unavailable");
     return null;
   }
 

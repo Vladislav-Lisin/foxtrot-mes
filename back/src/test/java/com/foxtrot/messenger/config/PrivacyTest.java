@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {"app.uploads.dir=target/privacy-test", "app.cookie.secure=true",
+        "app.otp.storage-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "app.voice.storage-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 @AutoConfigureMockMvc
 @Transactional
@@ -47,6 +48,83 @@ class PrivacyTest {
         user.setPasswordHash(new BCryptPasswordEncoder().encode("test-only"));
         users.saveAndFlush(user);
         db.update("insert into chats(id,type,created_at) values (?,'GROUP',now())", chat);
+    }
+
+    @Autowired com.foxtrot.messenger.services.ChatService chats;
+
+    @Test void encryptedMessagesAreOpaqueAndBoundToTheChatRoster() throws Exception {
+        join();
+        String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        mvc.perform(post("/chats/" + chat + "/messages").header("Authorization", access)
+                .contentType("application/json").content("{\"content\":\"plain text\"}"))
+                .andExpect(status().isForbidden());
+        var envelope = json.createObjectNode();
+        var encoder = java.util.Base64.getEncoder();
+        envelope.put("iv", encoder.encodeToString(new byte[12]));
+        envelope.put("data", encoder.encodeToString(new byte[32]));
+        envelope.putObject("keys").put(user.getId().toString(), encoder.encodeToString(new byte[113]));
+        String ciphertext = "ft1:" + envelope;
+        var body = json.createObjectNode().put("content", ciphertext);
+        String endpoint = "/chats/" + chat;
+        mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                .content(body.toString())).andExpect(status().isOk());
+        mvc.perform(get(endpoint + "/history?page=0&size=50").header("Authorization", access))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.history.content[0].content").value(ciphertext));
+        body.put("quoteText", "secret");
+        mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                .content(body.toString())).andExpect(status().isBadRequest());
+        body.remove("quoteText");
+        body.put("content", "ft1:broken");
+        mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                .content(body.toString())).andExpect(status().isBadRequest());
+    }
+
+    @Test void secondFactorRequiresProofAndRecoveryCodeWorksOnlyOnce() throws Exception {
+        String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        var setup = mvc.perform(post("/settings/two-factor/setup").header("Authorization", access)
+                .contentType("application/json").content("{\"password\":\"test-only\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var seed = new org.apache.commons.codec.binary.Base32().decode(json.readTree(setup.getContentAsString()).get("seed").asText());
+        var otp = new com.eatthepath.otp.TimeBasedOneTimePasswordGenerator();
+        String code = otp.generateOneTimePasswordString(new javax.crypto.spec.SecretKeySpec(seed, "HmacSHA1"), java.time.Instant.now());
+        var enabled = mvc.perform(post("/settings/two-factor/enable").header("Authorization", access)
+                .contentType("application/json").content(json.createObjectNode().put("code", code).toString()))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String recovery = json.readTree(enabled.getContentAsString()).get(0).asText();
+        var login = json.createObjectNode().put("email", user.getEmail()).put("password", "test-only");
+        mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))
+                .andExpect(status().isUnauthorized()).andExpect(header().string("X-Two-Factor", "required"));
+        login.put("code", recovery);
+        mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))
+                .andExpect(status().isOk());
+        mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test void hiddenAccountRejectsForwardProfile() throws Exception {
+        join();
+        String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        UUID message = UUID.randomUUID();
+        db.update("insert into messages(id,chat_id,sender_id,content,created_at,forward_author,forward_author_id) values (?,?,?,?,now(),?,?)",
+                message, chat, user.getId(), new byte[]{1}, user.getUsername(), user.getId());
+        String profile = "/chats/" + chat + "/messages/" + message + "/forward-author";
+        mvc.perform(get(profile).header("Authorization", access)).andExpect(status().isOk());
+        mvc.perform(put("/settings/privacy/hidden").header("Authorization", access).contentType("application/json")
+                .content("{\"hidden\":true}")).andExpect(status().isOk());
+        entityManager.clear();
+        mvc.perform(get(profile).header("Authorization", access)).andExpect(status().isNotFound());
+        mvc.perform(get("/chats/" + chat + "/messages/" + message).header("Authorization", access))
+                .andExpect(jsonPath("$.forwardProfile").value(false));
+    }
+
+    @Test void deletingChatErasesTextQuotesAndForwardMetadata() throws Exception {
+        join();
+        db.update("update chats set type='PRIVATE' where id=?", chat);
+        UUID id = UUID.randomUUID();
+        db.update("insert into messages(id,chat_id,sender_id,content,created_at,quote_text,forward_author,forward_author_id) values (?,?,?,?,now(),?,?,?)",
+                id, chat, user.getId(), new byte[]{1,2,3}, "quote", "name", user.getId());
+        chats.deleteChatForEveryone(chat, user.getId());
+        assertThat(db.queryForObject("select count(*) from messages where id=? and is_deleted and octet_length(content)=0 and quote_text is null and forward_author is null and forward_author_id is null", Integer.class, id)).isEqualTo(1);
     }
 
     private void join() {
@@ -116,48 +194,54 @@ class PrivacyTest {
         String access = "Bearer " + token;
         var cookie = new jakarta.servlet.http.Cookie("ft_media", token);
         String endpoint = "/chats/" + chat;
-        mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
-                .andExpect(status().isForbidden());
-
-        join();
-        var upload = mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("AUDIO")).andReturn().getResponse();
-        String url = json.readTree(upload.getContentAsString()).get("url").asText();
-        Path original = Path.of("target/privacy-test", url.substring("/uploads/".length()));
-        Path forwarded = null;
+        // Exercise the historical server-side audio format only in this compatibility fixture.
         try {
-            byte[] stored = Files.readAllBytes(original);
-            assertThat(stored).isNotEqualTo(audio);
-            assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1))
-                    .doesNotContain(new String(audio, java.nio.charset.StandardCharsets.UTF_8));
-            mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
+            org.springframework.test.util.ReflectionTestUtils.setField(chats, "requireEncryption", false);
+            mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
+                    .andExpect(status().isForbidden());
 
-            var sent = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
-                            .content(json.createObjectNode().put("attachmentUrl", url).toString()))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
-            String messageId = json.readTree(sent.getContentAsString()).get("id").asText();
-            mvc.perform(get(url)).andExpect(status().isNotFound());
-            mvc.perform(get(url).cookie(cookie)).andExpect(status().isOk())
-                    .andExpect(content().contentType("audio/webm")).andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(content().bytes(audio));
-            mvc.perform(get(url).cookie(cookie).header("Range", "bytes=0-4")).andExpect(status().isPartialContent())
-                    .andExpect(content().bytes(java.util.Arrays.copyOf(audio, 5)));
+            join();
+            var upload = mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("AUDIO")).andReturn().getResponse();
+            String url = json.readTree(upload.getContentAsString()).get("url").asText();
+            Path original = Path.of("target/privacy-test", url.substring("/uploads/".length()));
+            Path forwarded = null;
+            try {
+                byte[] stored = Files.readAllBytes(original);
+                assertThat(stored).isNotEqualTo(audio);
+                assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1))
+                        .doesNotContain(new String(audio, java.nio.charset.StandardCharsets.UTF_8));
+                mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
 
-            var forward = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
-                            .content(json.createObjectNode().put("forwardMessageId", messageId).toString()))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
-            String forwardUrl = json.readTree(forward.getContentAsString()).get("attachmentUrl").asText();
-            forwarded = Path.of("target/privacy-test", forwardUrl.substring("/uploads/".length()));
-            assertThat(forwardUrl).isNotEqualTo(url);
-            assertThat(Files.readAllBytes(forwarded)).isNotEqualTo(stored);
-            mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isOk()).andExpect(content().bytes(audio));
+                var sent = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                                .content(json.createObjectNode().put("attachmentUrl", url).toString()))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
+                String messageId = json.readTree(sent.getContentAsString()).get("id").asText();
+                mvc.perform(get(url)).andExpect(status().isNotFound());
+                mvc.perform(get(url).cookie(cookie)).andExpect(status().isOk())
+                        .andExpect(content().contentType("audio/webm")).andExpect(header().string("Cache-Control", "no-store"))
+                        .andExpect(content().bytes(audio));
+                mvc.perform(get(url).cookie(cookie).header("Range", "bytes=0-4")).andExpect(status().isPartialContent())
+                        .andExpect(content().bytes(java.util.Arrays.copyOf(audio, 5)));
 
-            leave();
-            mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
-            mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isNotFound());
+                var forward = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                                .content(json.createObjectNode().put("forwardMessageId", messageId).toString()))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
+                String forwardUrl = json.readTree(forward.getContentAsString()).get("attachmentUrl").asText();
+                forwarded = Path.of("target/privacy-test", forwardUrl.substring("/uploads/".length()));
+                assertThat(forwardUrl).isNotEqualTo(url);
+                assertThat(Files.readAllBytes(forwarded)).isNotEqualTo(stored);
+                mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isOk()).andExpect(content().bytes(audio));
+
+                leave();
+                mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
+                mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isNotFound());
+            } finally {
+                Files.deleteIfExists(original);
+                if (forwarded != null) Files.deleteIfExists(forwarded);
+            }
         } finally {
-            Files.deleteIfExists(original);
-            if (forwarded != null) Files.deleteIfExists(forwarded);
+            org.springframework.test.util.ReflectionTestUtils.setField(chats, "requireEncryption", true);
         }
     }
 

@@ -46,7 +46,7 @@ public class FileStorageService {
 
     // Путь принимаем только в таком виде: никаких подкаталогов и "..", только наши UUID-имена.
     private static final Pattern ATTACHMENT_URL = Pattern.compile(
-            "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp|gif|mp4|webm|mov|vwebm|vogg|vmp4)$");
+            "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp|gif|mp4|webm|mov|vwebm|vogg|vmp4|enc)$");
     private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "webm", "mov");
     private static final Map<String, String> DOCUMENT_TYPES = Map.of(
             "application/pdf", ".pdf", "text/plain", ".txt",
@@ -102,6 +102,21 @@ public class FileStorageService {
             return new StoredAttachment(url, "VIDEO");
         }
         return new StoredAttachment(save(file, extension), "IMAGE");
+    }
+
+    public StoredAttachment storeEncrypted(MultipartFile file, String type) {
+        if (!Set.of("IMAGE", "VIDEO", "AUDIO").contains(type) || file.getSize() < 16
+                || !"application/octet-stream".equals(file.getContentType())) {
+            throw new IllegalArgumentException("Некорректное зашифрованное вложение");
+        }
+        String name = UUID.randomUUID() + ".enc";
+        try (var input = file.getInputStream()) {
+            Files.copy(input, uploadsDir.resolve(name));
+            return new StoredAttachment(UPLOADS_PREFIX + name, type);
+        } catch (IOException e) {
+            deleteAttachments(List.of(UPLOADS_PREFIX + name));
+            throw new UncheckedIOException(e);
+        }
     }
 
     public StoredAttachment storeVoice(jakarta.servlet.http.HttpServletRequest request) throws IOException {

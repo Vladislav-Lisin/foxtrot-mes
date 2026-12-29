@@ -45,6 +45,9 @@ public class CallParticipant {
     public String getDisplayName() { return displayName; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
 
+    @Column(name = "guest_grant", length = 36)
+    private String guestGrant;
+
     @Column(name = "group_tag")
     private String groupTag;
 }

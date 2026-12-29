@@ -74,6 +74,14 @@ public class ChatService {
     private final MessageRepository messageRepository;
     private final BlockService blockService;
     private final PendingUploadRepository pending;
+    @org.springframework.beans.factory.annotation.Value("${app.private.require-encryption:true}")
+    private boolean requireEncryption;
+
+    private void requireLegacyWrite() {
+        if (requireEncryption) throw new AccessDeniedException("Для отправки требуется сквозное шифрование");
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrivateMessages privateMessages;
     private final FileStorageService fileStorageService;
     private final HiddenMessageRepository hiddenMessageRepository;
     private final ChatInviteRepository inviteRepository;
@@ -116,7 +124,7 @@ public class ChatService {
 
         PageRequest pageable = PageRequest.of(
                 Math.max(page, 0),
-                Math.max(size, 1),
+                Math.min(100, Math.max(size, 1)),
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
@@ -133,7 +141,7 @@ public class ChatService {
             throw new AccessDeniedException("Access denied to this chat");
         }
 
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(100, Math.max(size, 1)));
 
         Page<MessageResponse> results = messageRepository
                 .searchByChatIdAndTerm(chatId, term, senderId, pageable)
@@ -161,16 +169,30 @@ public class ChatService {
         response.setEditedAt(message.getEditedAt());
         response.setReply(replyOf(message));
         response.setForwardAuthor(message.getForwardAuthor());
-        response.setForwardProfile(message.getForwardAuthorId() != null);
+        response.setForwardProfile(canOpenForward(message));
         return response;
     }
 
     // ---------- вложения: фото и видео ----------
 
     @Transactional
+    public FileStorageService.StoredAttachment uploadEncrypted(UUID chatId, UUID userId, MultipartFile file, String type) {
+        requireMembership(chatId, userId);
+        var stored = fileStorageService.storeEncrypted(file, type);
+        try {
+            pending.saveAndFlush(new com.foxtrot.messenger.entity.PendingUpload(stored.url(), chatId, userId, stored.type()));
+            return stored;
+        } catch (RuntimeException e) {
+            fileStorageService.deleteAttachments(List.of(stored.url()));
+            throw e;
+        }
+    }
+
+    @Transactional
     public FileStorageService.StoredAttachment uploadVoice(UUID chatId, UUID userId,
             jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
         requireMembership(chatId, userId);
+        requireLegacyWrite();
         FileStorageService.StoredAttachment stored = fileStorageService.storeVoice(request);
         try {
             pending.saveAndFlush(new com.foxtrot.messenger.entity.PendingUpload(stored.url(), chatId, userId, stored.type()));
@@ -184,6 +206,7 @@ public class ChatService {
     @Transactional
     public FileStorageService.StoredAttachment uploadAttachment(UUID chatId, UUID userId, MultipartFile file) {
         requireMembership(chatId, userId);
+        requireLegacyWrite();
         FileStorageService.StoredAttachment stored = fileStorageService.storeAttachment(file);
         pending.save(new com.foxtrot.messenger.entity.PendingUpload(stored.url(), chatId, userId, stored.type()));
         Activity.log("ATTACHMENT_UPLOADED", "user", userId, "chat", chatId, "type", stored.type());
@@ -195,7 +218,7 @@ public class ChatService {
         if (!"IMAGE".equals(type) && !"VIDEO".equals(type)) {
             throw new IllegalArgumentException("type должен быть IMAGE или VIDEO");
         }
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(100, Math.max(size, 1)));
         Page<MessageResponse> result = messageRepository
                 .findMediaByChatIdAndType(chatId, type, userId, pageable)
                 .map(this::toMessageResponse);
@@ -207,7 +230,7 @@ public class ChatService {
 
     public GetChatHistoryResponse getChatLinks(UUID chatId, int page, int size, UUID userId) {
         requireMembership(chatId, userId);
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.max(size, 1));
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(100, Math.max(size, 1)));
         Page<MessageResponse> result = messageRepository
                 .findLinkMessagesByChatId(chatId, userId, pageable)
                 .map(this::toMessageResponse);
@@ -392,6 +415,11 @@ public class ChatService {
         return toMessageResponse(message);
     }
 
+    private boolean canOpenForward(Message message) {
+        UUID id = message.getForwardAuthorId();
+        return id != null && userRepository.findById(id).filter(u -> !u.isHideForwardProfile() && !u.isPlatformBlocked()).isPresent();
+    }
+
     public ForwardAuthorProfile getForwardAuthorProfile(UUID chatId, UUID messageId, UUID viewerId) {
         requireMembership(chatId, viewerId);
         Message message = referencedMessage(messageId, viewerId);
@@ -402,7 +430,7 @@ public class ChatService {
         if (!authorId.equals(viewerId) && blockService.isBlocked(viewerId, authorId)) {
             throw new AccessDeniedException("Профиль автора недоступен");
         }
-        User author = userRepository.findById(authorId).filter(person -> !person.isPlatformBlocked())
+        User author = userRepository.findById(authorId).filter(person -> !person.isPlatformBlocked() && !person.isHideForwardProfile())
                 .orElseThrow(() -> new EntityNotFoundException("Профиль автора недоступен"));
         return new ForwardAuthorProfile(author.getId(), author.getUsername(), author.getTag(),
                 author.getAvatarUrl(), author.getStatusText(), author.getBio());
@@ -448,11 +476,14 @@ public class ChatService {
         Chats chat = chatsRepository.findById(chatId)
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found: " + chatId));
 
-        UUID partnerId = findPartnerId(chatId, userId);
+        UUID partnerId = chat.getType() == GROUP ? null : findPartnerId(chatId, userId);
         if (partnerId != null && blockService.isBlocked(userId, partnerId)) {
             return null; // заблокированные не пишут друг другу - см. ChatWebSocketController, null просто не рассылается
         }
 
+        boolean encrypted = request.getContent() != null && request.getContent().startsWith(PrivateMessages.PREFIX);
+        if (encrypted) privateMessages.validate(chatId, userId, request);
+        else requireLegacyWrite();
         // текст может отсутствовать, если отправляется только фото/видео
         String text = request.getContent() == null ? "" : request.getContent();
         String attachmentUrl = request.getAttachmentUrl() == null || request.getAttachmentUrl().isBlank()
@@ -465,9 +496,9 @@ public class ChatService {
         if (quote != null && (reply == null || quote.isBlank() || quote.length() > 1000
                 || !displayContent(reply).contains(quote))) throw new IllegalArgumentException("Выберите фрагмент исходного сообщения, до 1000 символов");
         Message forwarded = request.getForwardMessageId() == null ? null : referencedMessage(request.getForwardMessageId(), userId);
-        if (forwarded != null && (reply != null || attachmentUrl != null)) throw new IllegalArgumentException("Пересылка не совмещается с ответом или новым вложением");
-        if (forwarded != null) text = displayContent(forwarded);
-        if (text.length() > 10000) throw new IllegalArgumentException("Сообщение слишком длинное");
+        if (!encrypted && forwarded != null && (reply != null || attachmentUrl != null)) throw new IllegalArgumentException("Пересылка не совмещается с ответом или новым вложением");
+        if (!encrypted && forwarded != null) text = displayContent(forwarded);
+        if (text.length() > (text.startsWith(PrivateMessages.PREFIX) ? 1000000 : 10000)) throw new IllegalArgumentException("Сообщение слишком длинное");
         if (attachmentUrl != null) {
             var upload = pending.findByUrlAndChatIdAndUserId(attachmentUrl, chatId, userId)
                     .orElseThrow(() -> new AccessDeniedException("Недоступное вложение"));
@@ -475,7 +506,7 @@ public class ChatService {
             pending.delete(upload);
         }
 
-        if (forwarded != null && forwarded.getAttachmentUrl() != null) {
+        if (!encrypted && forwarded != null && forwarded.getAttachmentUrl() != null) {
             if ("AUDIO".equals(forwarded.getAttachmentType())) requireMembership(forwarded.getChatId(), userId);
             attachmentUrl = fileStorageService.copyAttachment(forwarded.getAttachmentUrl());
             attachmentType = forwarded.getAttachmentType();
@@ -507,11 +538,11 @@ public class ChatService {
         if (forwarded != null && !request.isHideForwardAuthor()) {
             if (forwarded.getForwardAuthor() != null) {
                 entity.setForwardAuthor(forwarded.getForwardAuthor());
-                entity.setForwardAuthorId(forwarded.getForwardAuthorId());
+                if (canOpenForward(forwarded)) entity.setForwardAuthorId(forwarded.getForwardAuthorId());
             } else {
                 userRepository.findById(forwarded.getSenderId()).ifPresentOrElse(author -> {
                     entity.setForwardAuthor(author.getUsername());
-                    entity.setForwardAuthorId(author.getId());
+                    if (!author.isHideForwardProfile()) entity.setForwardAuthorId(author.getId());
                 }, () -> entity.setForwardAuthor("Пользователь"));
             }
         }
@@ -546,7 +577,7 @@ public class ChatService {
                 .attachmentType(attachmentType)
                 .reply(replyOf(saved))
                 .forwardAuthor(saved.getForwardAuthor())
-                .forwardProfile(saved.getForwardAuthorId() != null)
+                .forwardProfile(canOpenForward(saved))
                 .build();
     }
 
@@ -677,6 +708,7 @@ public class ChatService {
         if (message == null) return EMPTY_CHAT_PREVIEW;
         if (message.getSystemKind() != null) return displayContent(message);
         String text = message.getContent() == null ? "" : new String(message.getContent(), StandardCharsets.UTF_8);
+        if (text.startsWith(PrivateMessages.PREFIX)) return "Зашифрованное сообщение";
         if (!text.isBlank()) return text;
         if ("AUDIO".equals(message.getAttachmentType())) return "Голосовое сообщение";
         if ("VIDEO".equals(message.getAttachmentType())) return "Видео";
@@ -703,6 +735,10 @@ public class ChatService {
                     return lastMessageAt == null || !lastMessageAt.isAfter(member.getHiddenAt());
                 })
                 .orElse(false);
+    }
+
+    public boolean isGroup(UUID chatId) {
+        return chatsRepository.findById(chatId).map(chat -> chat.getType() == GROUP).orElse(false);
     }
 
     private UUID findPartnerId(UUID chatId, UUID viewerId) {
@@ -1039,7 +1075,7 @@ public class ChatService {
                 .attachmentType(message.getAttachmentType())
                 .reply(replyOf(message))
                 .forwardAuthor(message.getForwardAuthor())
-                .forwardProfile(message.getForwardAuthorId() != null)
+                .forwardProfile(canOpenForward(message))
                 .systemKind(message.getSystemKind())
                 .callAnswered(message.getCallAnswered())
                 .callDurationSec(message.getCallDurationSec())
@@ -1371,6 +1407,11 @@ public class ChatService {
         String attachmentUrl = message.getAttachmentUrl();
         message.setIsDeleted(true);
         message.setContent(new byte[0]);
+        message.setQuoteText(null);
+        message.setReplyToId(null);
+        message.setForwardAuthor(null);
+        message.setForwardAuthorId(null);
+        chatMessageRepository.clearQuotesOf(chatId, messageId);
         message.setAttachmentUrl(null);
         message.setAttachmentType(null);
         messageRepository.save(message);
@@ -1449,6 +1490,12 @@ public class ChatService {
             throw new IllegalArgumentException("Текст сообщения не может быть пустым.");
         }
 
+        if (message.getSystemKind() != null) throw new AccessDeniedException("Системное сообщение");
+        if (text.startsWith(PrivateMessages.PREFIX)) privateMessages.validate(chatId, userId, text);
+        else {
+            requireLegacyWrite();
+            if (displayContent(message).startsWith(PrivateMessages.PREFIX)) throw new AccessDeniedException("Требуется шифрование");
+        }
         message.setContent(text.getBytes(StandardCharsets.UTF_8));
         message.setEditedAt(Instant.now());
         messageRepository.save(message);

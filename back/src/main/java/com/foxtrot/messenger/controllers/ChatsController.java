@@ -61,8 +61,7 @@ public class ChatsController {
         request.setChatId(chatId.toString());
         ChatMessage message = chatService.processMessage(request, principal.getId());
         if (message == null) throw new org.springframework.security.access.AccessDeniedException("Нельзя отправить сообщение в этот чат");
-        messagingTemplate.convertAndSend("/topic/chat/" + chatId, message);
-        chatBroadcaster.previewsChanged(chatId);
+        chatBroadcaster.messageCreated(message);
         return message;
     }
 
@@ -156,6 +155,13 @@ public class ChatsController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{chatId}/encrypted-attachments")
+    public FileStorageService.StoredAttachment uploadEncrypted(@PathVariable UUID chatId,
+            @AuthenticationPrincipal UserPrincipal principal, @RequestParam("file") MultipartFile file,
+            @RequestParam String type) {
+        return chatService.uploadEncrypted(chatId, principal.getId(), file, type);
+    }
+
     @PostMapping("/{chatId}/attachments")
     public ResponseEntity<FileStorageService.StoredAttachment> uploadAttachment(@PathVariable UUID chatId,
                                                                                 @RequestParam("file") MultipartFile file,
@@ -197,6 +203,7 @@ public class ChatsController {
                 .id(messageId.toString())
                 .chatId(chatId.toString())
                 .content(text)
+                .senderId(principal.getId().toString())
                 .edited(true)
                 .build());
         for (UUID memberId : members) {

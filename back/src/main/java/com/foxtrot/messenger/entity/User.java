@@ -46,6 +46,12 @@ public class User {
     private String groupInvitePolicy;
 
     // Публичный ключ личности для сквозного шифрования звонков (base64, 65 байт P-256)
+    @Column(name = "hide_forward_profile")
+    private Boolean hideForwardProfile;
+
+    public boolean isHideForwardProfile() { return Boolean.TRUE.equals(hideForwardProfile); }
+    public void setHideForwardProfile(boolean value) { hideForwardProfile = value; }
+
     @Column(name = "identity_public_key", length = 128)
     private String identityPublicKey;
 

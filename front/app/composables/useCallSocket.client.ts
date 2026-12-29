@@ -1,3 +1,4 @@
+import { callEncryption } from "~/api/callEncryption";
 import type { Device } from "mediasoup-client";
 import type { Consumer, DtlsParameters, IceCandidate, IceParameters, Producer, Transport } from "mediasoup-client/types";
 import type { ProducerKind } from "~/types/call";
@@ -88,6 +89,14 @@ let device: Device | null = null;
 let sendTransport: Transport | null = null;
 let recvTransport: Transport | null = null;
 let handlers: CallSocketHandlers = {};
+let encryption: Awaited<ReturnType<typeof callEncryption>> | null = null;
+let localUserId = "";
+
+function updateFrameKeys() {
+  void encryption?.rotate().catch(() => {
+    handlers.onRecoveryRequired?.();
+  });
+}
 let intentionalClose = false;
 let sessionId: string | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -378,12 +387,19 @@ function handlePush(type: string, payload: unknown): void {
     case "room-state":
       handlers.onRoomState?.(payload as RoomState);
       break;
+    case "frame-key": {
+      const { sender, envelope } = payload as { sender: string; envelope: string };
+      void encryption?.receive(sender, envelope).catch(() => {});
+      break;
+    }
     case "participant-joined": {
+      updateFrameKeys();
       const { userId } = payload as { userId: string };
       handlers.onParticipantJoined?.(userId);
       break;
     }
     case "participant-left": {
+      updateFrameKeys();
       const { userId } = payload as { userId: string };
       handlers.onParticipantLeft?.(userId);
       break;
@@ -430,9 +446,10 @@ async function handleNewConsumer(payload: {
   producerId: string
   rtpParameters: Consumer["rtpParameters"]
 }): Promise<void> {
-  if (!recvTransport) return;
+  if (!recvTransport || !encryption) return;
 
   const consumer = await recvTransport.consume({
+    onRtpReceiver: receiver => encryption!.transform(receiver, payload.kind, payload.peerUserId, "receive"),
     id: payload.consumerId,
     producerId: payload.producerId,
     // "screenAudio" (звук демонстрации) - тоже реально RTP-аудио, не видео.
@@ -503,6 +520,8 @@ export const useCallSocket = () => {
   const connect = async (params: {
     callId: string
     callToken: string
+    standalone: boolean
+    userId: string
     previousCallToken?: string
     mediaServiceUrl: string
     handlers: CallSocketHandlers
@@ -512,6 +531,9 @@ export const useCallSocket = () => {
     attachNetworkListeners();
     if (ws && ws.readyState !== WebSocket.CLOSED) ws.close();
     clearMediaState();
+    encryption?.close();
+    localUserId = params.userId;
+    encryption = await callEncryption(params.callId, params.userId, params.standalone, envelope => request("frame-key", { envelope }));
     sessionId = crypto.randomUUID();
     intentionalClose = false;
 
@@ -523,6 +545,7 @@ export const useCallSocket = () => {
       device = new Device();
       await device.load({ routerRtpCapabilities: rtpCapabilities as never });
       await request("join", { rtpCapabilities: device.rtpCapabilities });
+      await encryption!.rotate();
       recvTransport = await setupTransport("recv");
       sendTransport = await setupTransport("send");
     };
@@ -564,33 +587,16 @@ export const useCallSocket = () => {
   };
 
   const produce = async (kind: ProducerKind, track: MediaStreamTrack): Promise<void> => {
-    if (!sendTransport) throw new Error("Call socket is not connected");
+    if (!sendTransport || !encryption) throw new Error("Call socket is not connected");
 
     producers.get(kind)?.close();
     const producer = await sendTransport.produce({
       track,
       appData: { kind },
-      // Камера - 3 слоя качества (simulcast): mediasoup сам выбирает, какой слой
-      // форвардить каждому конкретному consumer'у по его реальной пропускной
-      // способности - на сервере для этого ничего дополнительно писать не нужно,
-      // это уже штатное поведение mediasoup при наличии нескольких encodings.
-      // Экран - статичный контент с текстом: один слой, выше битрейт и явные codecOptions -
-      // без них энкодер браузера сам решает стартовый/потолочный битрейт консервативно,
-      // из-за чего текст на экране может оставаться смазанным даже при высоком maxBitrate
-      // в encodings (тот только верхний предел, а не подсказка "старайся качественнее").
-      ...(kind === "camera"
-        ? {
-            encodings: [
-              { rid: "r0", maxBitrate: 150_000, scaleResolutionDownBy: 4 },
-              { rid: "r1", maxBitrate: 700_000, scaleResolutionDownBy: 2 },
-              { rid: "r2", maxBitrate: 2_500_000, scaleResolutionDownBy: 1 },
-            ],
-            // Стартовая подсказка кодировщику: без неё браузер начинает с консервативных
-            // ~300-500 kbps и разгоняется слишком медленно, из-за чего первые секунды
-            // звонка выглядят заметно мягче/пиксельнее.
-            codecOptions: { videoGoogleStartBitrate: 1500, videoGoogleMaxBitrate: 2500, videoGoogleMinBitrate: 300 },
-          }
-        : {}),
+      onRtpSender: sender => encryption!.transform(sender, kind, localUserId, "send"),
+      ...(kind !== "audio" ? {
+        codec: device!.rtpCapabilities.codecs!.find(codec => codec.mimeType.toLowerCase() === "video/vp8"),
+      } : {}),
       ...(kind === "screen"
         ? {
             // maxFramerate - без него браузер может сам занизить fps ради экономии битрейта/
@@ -633,6 +639,8 @@ export const useCallSocket = () => {
     ws?.close();
     ws = null;
     sessionId = null;
+    encryption?.close();
+    encryption = null;
     handlers = {};
 
     // Явно отклоняем, а не просто .clear() - иначе любой ещё не разрешившийся await

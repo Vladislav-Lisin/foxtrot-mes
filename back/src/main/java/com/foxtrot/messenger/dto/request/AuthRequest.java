@@ -14,4 +14,12 @@ public class AuthRequest {
 
     @NotBlank(message = "Укажите пароль.")
     private String password;
+
+    @jakarta.validation.constraints.Size(max = 64)
+    private String code;
+
+    public AuthRequest(String email, String password) {
+        this.email = email;
+        this.password = password;
+    }
 }

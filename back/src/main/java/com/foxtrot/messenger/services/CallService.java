@@ -126,9 +126,33 @@ public class CallService {
 
     public void assertCommunityCallAccess(UUID callId, UUID userId) {
         Call call = getActiveOrAnyCall(callId);
-        if (call.getCommunityChannelId() != null) {
-            if (communityChannels.findById(call.getCommunityChannelId()).map(c -> c.isPlatformBlocked()).orElse(true)) throw new AccessDeniedException("Канал заблокирован");
+        if (call.getChatId() != null || call.getCommunityChannelId() != null) {
             assertCanJoin(call, userId);
+        }
+    }
+
+    public void requireParticipant(UUID callId, UUID userId, String guestGrant) {
+        Call call = getActiveOrAnyCall(callId);
+        if (call.getStatus() == CallStatus.ENDED) throw new AccessDeniedException("Звонок завершён");
+        if (userId == null) {
+            if (guestGrant == null || call.getChatId() != null || call.getCommunityChannelId() != null
+                    || !callParticipantRepository.existsByCallIdAndGuestGrantAndLeftAtIsNull(callId, guestGrant)) {
+                throw new AccessDeniedException("Войдите в конференцию");
+            }
+            return;
+        }
+        assertCanJoin(call, userId);
+        if (!callParticipantRepository.existsByCallIdAndUserIdAndLeftAtIsNull(callId, userId)) {
+            throw new AccessDeniedException("Вы не в конференции");
+        }
+    }
+
+    public void checkMediaAdmission(UUID callId, UUID userId, long issuedAt) {
+        requireParticipant(callId, userId, null);
+        var participant = callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, userId)
+                .orElseThrow(() -> new AccessDeniedException("Допуск отозван"));
+        if (Boolean.TRUE.equals(participant.getKicked()) || participant.getJoinedAt().getEpochSecond() > issuedAt) {
+            throw new AccessDeniedException("Допуск отозван");
         }
     }
 
@@ -208,14 +232,15 @@ public class CallService {
     /** Публичная информация о конференции для страницы входа: без неё гость не знает, нужен ли пароль. */
     public record CallInfo(boolean active, boolean standalone, boolean requiresPassword, UUID ownerId) {}
 
-    public CallInfo getCallInfo(UUID callId) {
+    public CallInfo getCallInfo(UUID callId, UUID userId) {
+        assertCommunityCallAccess(callId, userId);
         Call call = callRepository.findById(callId)
                 .orElseThrow(() -> new EntityNotFoundException("Call not found: " + callId));
         return new CallInfo(
                 call.getStatus() != CallStatus.ENDED,
                 call.getChatId() == null && call.getCommunityChannelId() == null,
                 call.getPasswordHash() != null,
-                call.getOwnerId()
+                userId != null && userId.equals(call.getOwnerId()) ? userId : null
         );
     }
 
@@ -236,13 +261,23 @@ public class CallService {
         final String guestName = displayName;
         callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, guestId).ifPresent(p -> {
             p.setDisplayName(guestName);
+            p.setGuestGrant(UUID.randomUUID().toString());
             callParticipantRepository.save(p);
         });
         Activity.log("CALL_GUEST_JOINED", "call", callId);
-        return toResponse(call, callTokenService.generate(guestId, callId));
+        CallResponse response = toResponse(call, callTokenService.generate(guestId, callId));
+        response.setGuestGrant(callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, guestId)
+                .orElseThrow().getGuestGrant());
+        return response;
     }
 
     /** Публичные ключи личности участников конференции, которые сейчас внутри. Гости ключей не имеют. */
+    public List<UUID> activeAccountIds(UUID callId) {
+        return callParticipantRepository.findByCallId(callId).stream()
+                .filter(p -> p.getLeftAt() == null && p.getDisplayName() == null && !Boolean.TRUE.equals(p.getKicked()))
+                .map(CallParticipant::getUserId).toList();
+    }
+
     public java.util.Map<String, String> getParticipantIdentityKeys(UUID callId) {
         List<UUID> inside = callParticipantRepository.findByCallId(callId).stream()
                 .filter(p -> p.getLeftAt() == null && p.getDisplayName() == null)
@@ -338,6 +373,7 @@ public class CallService {
                 .orElseThrow(() -> new EntityNotFoundException("Этого участника нет в конференции."));
         target.setLeftAt(Instant.now());
         target.setKicked(true);
+        target.setGuestGrant(null);
         callParticipantRepository.save(target);
 
         try {
@@ -397,7 +433,7 @@ public class CallService {
             requireCommunityMember(channel.getCommunityId(), userId);
         }
         if (call.getChatId() != null) {
-            if (!chatMemberRepository.existsByChatIdAndUserId(call.getChatId(), userId)) {
+            if (userId == null || !chatMemberRepository.existsByChatIdAndUserId(call.getChatId(), userId)) {
                 throw new AccessDeniedException("Not a member of this chat: " + call.getChatId());
             }
             assertNotBlockedInChat(call.getChatId(), userId);
@@ -409,6 +445,7 @@ public class CallService {
     // Чат 1:1 - значит у звонящего/входящего ровно один собеседник в этом чате.
     // Заблокированные друг другом не могут ни начать, ни присоединиться к звонку этого чата.
     private void assertNotBlockedInChat(UUID chatId, UUID userId) {
+        if (chatService.isGroup(chatId)) return;
         UUID partnerId = chatMemberRepository.findByChatId(chatId).stream()
                 .map(ChatMember::getUserId)
                 .filter(id -> !id.equals(userId))
@@ -433,6 +470,7 @@ public class CallService {
         callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, userId)
                 .ifPresent(p -> {
                     p.setLeftAt(Instant.now());
+                    p.setGuestGrant(null);
                     callParticipantRepository.save(p);
                 });
         Activity.log("CALL_LEFT", "user", userId, "call", callId);
@@ -454,6 +492,7 @@ public class CallService {
         for (CallParticipant participant : callParticipantRepository.findByCallId(callId)) {
             if (participant.getLeftAt() == null) {
                 participant.setLeftAt(now);
+                participant.setGuestGrant(null);
                 callParticipantRepository.save(participant);
             }
         }
@@ -461,6 +500,18 @@ public class CallService {
         finishCall(call);
         Activity.log("CALL_ENDED_FOR_ALL", "user", userId, "call", callId);
         mediaServiceClient.closeRoom(callId);
+    }
+
+    // A failed inventory request is not evidence that a room disappeared.
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 15000, fixedDelay = 30000)
+    @Transactional
+    public void reconcileRooms() {
+        List<Call> candidates = callRepository.findByStatusIn(ACTIVE_STATUSES);
+        if (candidates.isEmpty()) return;
+        var rooms = mediaServiceClient.activeRooms();
+        for (Call call : candidates) {
+            if (!rooms.contains(call.getId())) onRoomEmpty(call.getId());
+        }
     }
 
     private void finishCall(Call call) {
@@ -503,9 +554,7 @@ public class CallService {
 
     @Transactional
     public void onParticipantJoined(UUID callId, UUID userId) {
-        if (!callParticipantRepository.existsByCallIdAndUserIdAndLeftAtIsNull(callId, userId)) {
-            addParticipant(callId, userId);
-        }
+        requireParticipant(callId, userId, null);
     }
 
     @Transactional
@@ -513,13 +562,24 @@ public class CallService {
         callParticipantRepository.findByCallIdAndUserIdAndLeftAtIsNull(callId, userId)
                 .ifPresent(p -> {
                     p.setLeftAt(Instant.now());
+                    p.setGuestGrant(null);
                     callParticipantRepository.save(p);
                 });
     }
 
     @Transactional
     public void onRoomEmpty(UUID callId) {
-        callRepository.findById(callId).ifPresent(this::finishCall);
+        callRepository.findById(callId).ifPresent(call -> {
+            if (call.getStatus() == CallStatus.ENDED) return;
+            Instant now = Instant.now();
+            for (var participant : callParticipantRepository.findByCallId(callId)) {
+                if (participant.getLeftAt() == null) {
+                    participant.setLeftAt(now);
+                    participant.setGuestGrant(null);
+                }
+            }
+            finishCall(call);
+        });
     }
 
     // group может быть null ("без группы") - исторический снимок в БД, не источник истины
@@ -550,6 +610,7 @@ public class CallService {
         CallResponse response = new CallResponse();
         response.setCallId(call.getId());
         response.setChatId(call.getChatId());
+        response.setStandalone(call.getChatId() == null && call.getCommunityChannelId() == null);
         response.setOwnerId(call.getOwnerId());
         response.setJoinCode(call.getJoinCode());
         response.setStatus(call.getStatus());

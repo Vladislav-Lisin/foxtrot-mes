@@ -4,9 +4,9 @@ import GroupInfo from "./GroupInfo.vue";
 import MediaViewer from "./MediaViewer.vue";
 import UserProfileModal from "./UserProfileModal.vue";
 import { dayKey, dayLabel, formatClock, formatDuration, formatLastSeen } from "~/utils/chatTime";
-import { uploadVoice } from "~/api/voice";
-import { getForwardAuthor, getChatMessage, MAX_ATTACHMENT_BYTES, uploadChatAttachment } from "~/api/chats";
-import type { AttachmentType, ChatAttachment, ChatMessage, UserResponse } from "~/types/chat";
+import { decryptIncoming } from "~/api/privateMessages";
+import { getForwardAuthor, getChatMessage, MAX_ATTACHMENT_BYTES } from "~/api/chats";
+import type { AttachmentType, ChatMessage, UserResponse } from "~/types/chat";
 import type { DropdownMenuItem } from "@nuxt/ui";
 
 const messageText = ref("");
@@ -360,7 +360,11 @@ const jumpToMessage = async (messageId: string) => {
   const target = scrollEl.value?.querySelector<HTMLElement>(`[data-msg-id="${messageId}"]`);
   if (!target) {
     if (!selectedChat.value?.chatId) return;
-    try { originalMessage.value = await getChatMessage(selectedChat.value.chatId, messageId); }
+    try {
+      const chatId = selectedChat.value.chatId;
+      const raw = await getChatMessage(chatId, messageId);
+      if (user.value?.id) originalMessage.value = await decryptIncoming(user.value.id, chatId, raw);
+    }
     catch (e) { useToast().add({ title: "Исходное сообщение недоступно", description: e instanceof Error ? e.message : String(e), color: "warning" }); }
     return;
   }
@@ -567,7 +571,7 @@ const submitEdit = async () => {
 async function sendVoiceMessage(file: File) {
   const reply = replyDraft.value;
   const chatId = await ensureChatReady();
-  const uploaded = await uploadVoice<ChatAttachment>(`/chats/${chatId}/voice`, file);
+  const uploaded = { file, type: "AUDIO" as const };
   await sendMessage("", uploaded, { replyToId: reply?.message.id, quoteText: reply?.quote }, chatId);
   if (selectedChat.value?.chatId === chatId && replyDraft.value === reply) replyDraft.value = null;
 }
@@ -582,12 +586,7 @@ const submitMessage = async () => {
   if (!text && !attachment.value) return;
   isUploading.value = true;
   try {
-    let uploaded: { url: string, type: AttachmentType } | undefined;
-    if (attachment.value) {
-      isUploading.value = true;
-      const chatId = await ensureChatReady();
-      uploaded = await uploadChatAttachment(chatId, attachment.value.file);
-    }
+    const uploaded = attachment.value ? { file: attachment.value.file, type: attachment.value.type } : undefined;
     await sendMessage(text, uploaded, { replyToId: replyDraft.value?.message.id, quoteText: replyDraft.value?.quote });
     replyDraft.value = null;
     messageText.value = "";

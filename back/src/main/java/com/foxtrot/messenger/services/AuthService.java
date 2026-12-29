@@ -39,6 +39,7 @@ public class AuthService implements IAuthService {
     private final RefreshTokenService refreshTokenService;
     private final PendingRegistrationRepository pendingRegistrationRepository;
     private final EmailSender emailSender;
+    private final TwoFactorService twoFactor;
     private final SecureRandom secureRandom = new SecureRandom();
 
     private static final int CODE_TTL_MINUTES = 10;
@@ -51,7 +52,8 @@ public class AuthService implements IAuthService {
                         JwtService jwtService,
                         RefreshTokenService refreshTokenService,
                         PendingRegistrationRepository pendingRegistrationRepository,
-                        EmailSender emailSender) {
+                        EmailSender emailSender, TwoFactorService twoFactor) {
+        this.twoFactor = twoFactor;
         this.userRepository = userRepository;
         this.userMapper = userMapper;
         this.roleRepository = roleRepository;
@@ -62,6 +64,7 @@ public class AuthService implements IAuthService {
     }
 
     @Override
+    @Transactional
     public AuthResponse login(AuthRequest request) {
 
         // Одно и то же сообщение для "нет такого email" и "неверный пароль" -
@@ -75,6 +78,7 @@ public class AuthService implements IAuthService {
             throw new InvalidCredentialsException("Неверный email или пароль.");
         }
         if (user.isPlatformBlocked()) throw new InvalidCredentialsException("Неверный email или пароль.");
+        twoFactor.verifyLogin(user.getId(), request.getCode());
         Activity.log("LOGIN_OK", "user", user.getId());
         user.setLastSeen(LocalDateTime.now());
         userRepository.save(user); // иначе lastSeen нигде не персистится - "в сети" никогда не было бы правдой

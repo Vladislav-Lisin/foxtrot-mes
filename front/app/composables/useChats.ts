@@ -1,13 +1,11 @@
+import { clearPrivateFiles, decryptIncoming, privateHistory, sendPrivate, encryptOutgoing } from "~/api/privateMessages"
 import type { StompSubscription } from "@stomp/stompjs"
 import { apiBase, mediaUrl } from "~/api/apiBase"
 import { fetchMe } from "~/api/auth"
 import {
-  sendChatMessage,
   createPrivateChat,
   findChatByTag,
   getAllChatsPreview,
-  getChatHistory,
-  searchChatMessages as searchChatMessagesApi,
   uploadChatBackground as uploadChatBackgroundApi,
   resetChatBackground as resetChatBackgroundApi,
   blockChatPartner as blockChatPartnerApi,
@@ -282,7 +280,10 @@ export const useChats = () => {
   })
 
   const loadHistory = async (chatId: string) => {
-    const response = await getChatHistory(chatId, 0, 50)
+    const id = user.value?.id
+    if (!id) return
+    const response = await privateHistory(id, chatId)
+    if (user.value?.id !== id) return
     const content = response.history?.content ?? []
     // backend returns DESC order; UI usually needs ASC
     const normalized = [...content]
@@ -294,6 +295,7 @@ export const useChats = () => {
         content: decodeMessageContent(m.content),
         timestamp: m.createdAt,
         status: (m.status as ChatMessage["status"]) ?? "SENT",
+        privateFile: m.privateFile,
         attachmentUrl: m.attachmentUrl ?? null,
         attachmentType: m.attachmentType ?? null,
         reply: m.reply,
@@ -419,6 +421,7 @@ export const useChats = () => {
 
     chatPreviews.value = []
     selectedChat.value = null
+    clearPrivateFiles()
     messagesByChatId.value = {}
     pendingOutbox.value = {}
     searchTag.value = ""
@@ -499,7 +502,17 @@ export const useChats = () => {
     chatTopicSub.value?.unsubscribe()
     chatTopicSub.value = null
 
-    const sub = socket.subscribeChat(chatId, (msg) => {
+    let incoming = Promise.resolve()
+    const sub = socket.subscribeChat(chatId, (raw) => {
+      const id = user.value?.id
+      if (!id) return
+      incoming = incoming.then(async () => {
+        const msg = await decryptIncoming(id, chatId, raw)
+        if (user.value?.id !== id) return
+        applyIncoming(msg)
+      }).catch(() => { console.error("Не удалось обновить чат") })
+    })
+    const applyIncoming = (msg: ChatMessage) => {
       // Удалено у всех - убираем сообщение из переписки у каждого участника
       if (msg.deleted) {
         if (msg.id) removeMessageLocally(chatId, msg.id)
@@ -567,7 +580,7 @@ export const useChats = () => {
           alreadyExists: true,
         })
       }
-    })
+    }
 
     if (!sub) {
       console.error("[ws] Failed to subscribe to chat topic:", chatId)
@@ -676,10 +689,13 @@ export const useChats = () => {
     return chatId
   }
 
-  const sendMessage = async (content: string, attachment?: { url: string, type: AttachmentType }, context: import("~/types/chat").MessageContext = {}, targetChatId?: string) => {
+  const sendMessage = async (content: string, attachment?: { file: File, type: AttachmentType }, context: import("~/types/chat").MessageContext = {}, targetChatId?: string) => {
     if (!import.meta.client) return
     const chatId = targetChatId ?? await ensureChatReady()
-    const message = await sendChatMessage(chatId, { content, attachmentUrl: attachment?.url, ...context })
+    const id = user.value?.id
+    if (!id) throw new Error("Сначала войдите в аккаунт")
+    const source = currentMessages.value.find(m => m.id === (context.forwardMessageId ?? context.replyToId))
+    const message = await sendPrivate(id, chatId, content, context, source, attachment)
     const list = messagesByChatId.value[chatId] ?? []
     if (!list.some(m => m.id === message.id)) {
       messagesByChatId.value = { ...messagesByChatId.value, [chatId]: [...list, message] }
@@ -724,7 +740,10 @@ export const useChats = () => {
     const chatId = msg.chatId
     const messageId = msg.id
     if (!chatId || !messageId) return
-    await editChatMessageApi(chatId, messageId, content)
+    const id = user.value?.id
+    if (!id) throw new Error("Сначала войдите в аккаунт")
+    const wire = await encryptOutgoing(id, chatId, { content, reply: msg.reply, file: msg.privateFile })
+    await editChatMessageApi(chatId, messageId, wire.content)
     replaceMessageContent(chatId, messageId, content)
   }
 
@@ -887,7 +906,17 @@ export const useChats = () => {
 
   const searchMessagesInChat = async (query: string, page = 0, size = 20) => {
     const chatId = requireSelectedChatId()
-    return searchChatMessagesApi(chatId, query, page, size)
+    const id = user.value?.id
+    if (!id) throw new Error("Сначала войдите в аккаунт")
+    const matches: import("~/types/chat").ChatHistoryMessage[] = []
+    const needle = query.toLocaleLowerCase()
+    let current = 0
+    let response
+    do {
+      response = await privateHistory(id, chatId, current++, 100)
+      matches.push(...response.history.content.filter(m => decodeMessageContent(m.content).toLocaleLowerCase().includes(needle)))
+    } while (!response.history.last && matches.length < (page + 1) * size)
+    return { history: { ...response.history, content: matches.slice(page * size, (page + 1) * size) } }
   }
 
   // Фоновое обновление без перезагрузки страницы: heartbeat (fetchMe сам по себе обновляет

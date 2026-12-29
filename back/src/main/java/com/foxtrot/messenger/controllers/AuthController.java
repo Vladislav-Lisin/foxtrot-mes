@@ -60,6 +60,8 @@ public class AuthController {
             AuthResponse response = authService.login(request);
             attempts.reset(request.getEmail());
             return signedIn(response, HttpStatus.OK);
+        } catch (com.foxtrot.messenger.services.TwoFactorService.CodeRequired e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).header("X-Two-Factor", "required").build();
         } catch (InvalidCredentialsException e) {
             int failures = attempts.failed(request.getEmail());
             if (failures >= 4) throw new TooManyRequestsException("Слишком много попыток. Повторите вход позже.");

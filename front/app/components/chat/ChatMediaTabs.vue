@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { getChatLinks, getChatMedia } from "~/api/chats";
+import { privateHistory } from "~/api/privateMessages";
+const { user } = useUserState();
 import { mediaUrl } from "~/api/apiBase";
 import { decodeMessageContent } from "~/composables/useChats";
 import MediaViewer from "./MediaViewer.vue";
@@ -50,8 +51,9 @@ const load = async (reset: boolean) => {
   isLoading.value = true;
 
   try {
+    if (!user.value?.id) return;
+    const response = await privateHistory(user.value.id, props.chatId, nextPage, PAGE_SIZE);
     if (tab.value === "LINKS") {
-      const response = await getChatLinks(props.chatId, nextPage, PAGE_SIZE);
       const entries = response.history.content.flatMap(msg =>
         (decodeMessageContent(msg.content).match(LINK_PATTERN) ?? []).map((url, i) => ({
           id: `${msg.id}-${i}`,
@@ -63,9 +65,9 @@ const load = async (reset: boolean) => {
       linkItems.value = reset ? entries : [...linkItems.value, ...entries];
       isLast.value = response.history.last;
     } else {
-      const response = await getChatMedia(props.chatId, tab.value, nextPage, PAGE_SIZE);
+
       const entries = response.history.content
-        .filter(msg => !!msg.attachmentUrl)
+        .filter(msg => !!msg.attachmentUrl && msg.attachmentType === tab.value)
         .map(msg => ({
           id: msg.id,
           url: msg.attachmentUrl as string,

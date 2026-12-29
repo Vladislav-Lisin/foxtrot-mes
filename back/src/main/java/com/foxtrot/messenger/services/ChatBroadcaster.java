@@ -27,6 +27,11 @@ public class ChatBroadcaster {
         this.chatService = chatService;
     }
 
+    public void messageCreated(com.foxtrot.messenger.model.ChatMessage message) {
+        messagingTemplate.convertAndSend("/topic/chat/" + message.getChatId(), message);
+        previewsChanged(UUID.fromString(message.getChatId()));
+    }
+
     public void messageCreated(UUID chatId, Message message) {
         messagingTemplate.convertAndSend("/topic/chat/" + chatId, chatService.toChatMessage(message));
         previewsChanged(chatId);

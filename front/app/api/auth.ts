@@ -135,6 +135,7 @@ export const confirmRegistration = async (data: {
 };
 
 export const loginUser = async (data: {
+  code?: string
   email: string
   password: string
 }) => {
@@ -148,6 +149,7 @@ export const loginUser = async (data: {
   });
 
   if (!res.ok) {
+    if (res.headers.get("X-Two-Factor") === "required") throw new Error("TWO_FACTOR_REQUIRED");
     throw new Error(await extractErrorMessage(res, "Не удалось войти"));
   }
 

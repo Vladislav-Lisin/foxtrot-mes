@@ -4,6 +4,7 @@ import type { CallResponse, CallNotification, CallParticipantState, ProducerKind
 import { apiBase } from "~/api/apiBase";
 import { reconnectDelayMs } from "~/utils/reconnectBackoff";
 import { joinCallWithPassword } from "~/api/joinCallWithPassword";
+import { createConferenceKey } from "~/api/callEncryption";
 import { joinCommunityVoice } from "~/api/calls";
 import { secureFetch } from "~/api/auth";
 
@@ -221,6 +222,8 @@ export const useCall = () => {
     try {
       await useCallSocket().connect({
         callId: call.callId,
+        standalone: call.standalone,
+        userId: myCallUserId.value!,
         callToken: call.callToken,
         previousCallToken,
         mediaServiceUrl: call.mediaServiceUrl,
@@ -271,6 +274,8 @@ export const useCall = () => {
     myGroup.value = null;
     await useCallSocket().connect({
       callId: fresh.callId,
+      standalone: fresh.standalone,
+      userId: myCallUserId.value!,
       callToken: fresh.callToken,
       previousCallToken,
       mediaServiceUrl: fresh.mediaServiceUrl,
@@ -361,6 +366,7 @@ export const useCall = () => {
     guestCredentials.value = null;
     callPassword.value = null;
     const call = await apiStartCall();
+    createConferenceKey(call.callId);
     await enterCall(call);
     return call;
   };
@@ -429,7 +435,9 @@ export const useCall = () => {
   const refreshCallNames = async (callId: string) => {
     try {
       const response = isGuest.value
-        ? await fetch(`${apiBase()}/calls/${callId}/names?profiles=true`)
+        ? await fetch(`${apiBase()}/calls/${callId}/names?profiles=true`, {
+          headers: { "X-Guest-Grant": activeCall.value?.guestGrant ?? "" },
+        })
         : await secureFetch(`${apiBase()}/calls/${callId}/names?profiles=true`);
       if (!response.ok) return;
       const profiles: Record<string, string | { name: string; avatarUrl: string | null }> = await response.json();

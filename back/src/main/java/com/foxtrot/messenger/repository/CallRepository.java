@@ -11,5 +11,6 @@ import java.util.UUID;
 public interface CallRepository extends JpaRepository<Call, UUID> {
     Optional<Call> findFirstByChatIdAndStatusIn(UUID chatId, List<CallStatus> statuses);
     Optional<Call> findFirstByCommunityChannelIdAndStatusIn(UUID channelId, List<CallStatus> statuses);
+    List<Call> findByStatusIn(List<CallStatus> statuses);
     boolean existsByJoinCode(String joinCode);
 }

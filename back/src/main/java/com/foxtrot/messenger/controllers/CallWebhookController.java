@@ -19,6 +19,14 @@ public class CallWebhookController {
         this.callService = callService;
     }
 
+    @PostMapping("/{callId}/admission")
+    public ResponseEntity<Void> admission(@PathVariable UUID callId, @RequestBody Admission request) {
+        callService.checkMediaAdmission(callId, request.userId(), request.issuedAt());
+        return ResponseEntity.noContent().build();
+    }
+
+    public record Admission(UUID userId, long issuedAt) {}
+
     @PostMapping("/{callId}/events")
     public ResponseEntity<Void> handle(@PathVariable UUID callId, @RequestBody CallEventPayload payload) {
         switch (payload.getType()) {

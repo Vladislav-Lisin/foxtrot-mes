@@ -78,8 +78,7 @@ public class CallController {
 
     @GetMapping("/{callId}/info")
     public ResponseEntity<CallService.CallInfo> info(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
-        callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());
-        return ResponseEntity.ok(callService.getCallInfo(callId));
+        return ResponseEntity.ok(callService.getCallInfo(callId, principal == null ? null : principal.getId()));
     }
 
     @PostMapping("/{callId}/guest-join")
@@ -92,21 +91,24 @@ public class CallController {
     }
 
     @GetMapping("/{callId}/keys")
-    public ResponseEntity<java.util.Map<String, String>> identityKeys(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
-        callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());
+    public ResponseEntity<java.util.Map<String, String>> identityKeys(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader(value = "X-Guest-Grant", required = false) String guestGrant) {
+        callService.requireParticipant(callId, principal == null ? null : principal.getId(), guestGrant);
         return ResponseEntity.ok(callService.getParticipantIdentityKeys(callId));
     }
 
     @GetMapping(value = "/{callId}/names", params = "profiles=true")
     public ResponseEntity<java.util.Map<String, CallService.ParticipantProfile>> profiles(
-            @PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
-        callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());
+            @PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader(value = "X-Guest-Grant", required = false) String guestGrant) {
+        callService.requireParticipant(callId, principal == null ? null : principal.getId(), guestGrant);
         return ResponseEntity.ok(callService.getParticipantProfiles(callId));
     }
 
     @GetMapping("/{callId}/names")
-    public ResponseEntity<java.util.Map<String, String>> guestNames(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
-        callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());
+    public ResponseEntity<java.util.Map<String, String>> guestNames(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader(value = "X-Guest-Grant", required = false) String guestGrant) {
+        callService.requireParticipant(callId, principal == null ? null : principal.getId(), guestGrant);
         return ResponseEntity.ok(callService.getParticipantNames(callId));
     }
 

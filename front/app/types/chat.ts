@@ -77,6 +77,7 @@ export type ChatAttachment = {
 export type MessageReply = { messageId: string; author: string; text: string; quote: boolean; unavailable: boolean }
 export type MessageContext = { replyToId?: string; quoteText?: string; forwardMessageId?: string; hideForwardAuthor?: boolean }
 export type ChatMessage = {
+  privateFile?: { key: string; iv: string; mime: string; url: string; type: AttachmentType }
   reply?: MessageReply | null
   forwardAuthor?: string | null
   forwardProfile?: boolean
@@ -111,6 +112,7 @@ export type ReadMessageRequest = {
 }
 
 export type ChatHistoryMessage = {
+  privateFile?: ChatMessage["privateFile"]
   reply?: MessageReply | null
   forwardAuthor?: string | null
   forwardProfile?: boolean

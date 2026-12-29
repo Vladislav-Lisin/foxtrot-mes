@@ -16,6 +16,10 @@ function checkInternalSecret(req: Request, res: Response, next: NextFunction): v
 
 roomsRouter.use(checkInternalSecret);
 
+roomsRouter.get("/rooms", (_req, res) => {
+  res.json(roomManager.activeRoomIds());
+});
+
 // Вызывается из MediaServiceClient.createRoom(callId) при старте звонка.
 roomsRouter.post("/rooms", async (req: Request, res: Response, next: NextFunction) => {
   try {

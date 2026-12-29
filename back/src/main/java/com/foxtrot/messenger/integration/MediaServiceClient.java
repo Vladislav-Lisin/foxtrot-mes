@@ -35,11 +35,19 @@ public class MediaServiceClient {
         // Тот же секрет, что проверяет InternalServiceAuthFilter на входящих вебхуках -
         // здесь мы сами клиент, отдаём его media-service на POST/DELETE /rooms
         // (см. checkInternalSecret в media-service/src/http/roomsApi.ts).
+        var requests = new JdkClientHttpRequestFactory(httpClient);
+        requests.setReadTimeout(java.time.Duration.ofSeconds(4));
         this.restClient = RestClient.builder()
                 .baseUrl(baseUrl)
-                .requestFactory(new JdkClientHttpRequestFactory(httpClient))
+                .requestFactory(requests)
                 .defaultHeader("X-Internal-Secret", internalSecret)
                 .build();
+    }
+
+    public java.util.Set<UUID> activeRooms() {
+        UUID[] rooms = restClient.get().uri("/rooms").retrieve().body(UUID[].class);
+        if (rooms == null) throw new IllegalStateException("Missing room inventory");
+        return new java.util.HashSet<>(java.util.Arrays.asList(rooms));
     }
 
     public String createRoom(UUID callId) {

@@ -24,6 +24,10 @@ export async function createRoom(callId: string): Promise<Room> {
   return room;
 }
 
+export function activeRoomIds(): string[] {
+  return [...rooms.keys()];
+}
+
 export function getRoom(callId: string): Room | undefined {
   return rooms.get(callId);
 }

@@ -2,7 +2,7 @@ package com.foxtrot.messenger.controllers;
 
 import com.foxtrot.messenger.dto.request.ReadMessageRequest;
 import com.foxtrot.messenger.dto.request.SendMessageRequest;
-import com.foxtrot.messenger.dto.response.ChatPreviewDTO;
+import com.foxtrot.messenger.services.ChatBroadcaster;
 import com.foxtrot.messenger.model.ChatMessage;
 import com.foxtrot.messenger.model.MessageStatus;
 import com.foxtrot.messenger.repository.ChatMemberRepository;
@@ -30,16 +30,17 @@ public class ChatWebSocketController {
     private final ChatMemberRepository chatMemberRepository;
     private final ChatService chatService;
 
-    private static final String CHAT_TOPIC_PREFIX = "/topic/chat/";
+    private final ChatBroadcaster chatBroadcaster;
 
     public ChatWebSocketController(
             SimpMessagingTemplate messagingTemplate,
             ChatMemberRepository chatMemberRepository,
-            ChatService chatService
+            ChatService chatService, ChatBroadcaster chatBroadcaster
     ) {
         this.messagingTemplate = messagingTemplate;
         this.chatMemberRepository = chatMemberRepository;
         this.chatService = chatService;
+        this.chatBroadcaster = chatBroadcaster;
     }
 
     @MessageMapping("/chat")
@@ -69,27 +70,7 @@ public class ChatWebSocketController {
                 return;
             }
 
-            UUID chatId = UUID.fromString(message.getChatId());
-
-            // отправляем в общий канал чата (все участники)
-            messagingTemplate.convertAndSend(
-                    CHAT_TOPIC_PREFIX + message.getChatId(),
-                    message
-            );
-
-            logger.info("WebSocket: Message sent to chat {} from user {}", chatId, userId);
-
-            // обновляем превью чата в списке у всех участников (личная очередь)
-            var members = chatMemberRepository.findByChatId(chatId);
-            for (var member : members) {
-            if (member.getLeftAt() != null) continue;
-                ChatPreviewDTO preview = chatService.buildChatPreviewForUser(chatId, member.getUserId());
-                messagingTemplate.convertAndSendToUser(
-                        member.getUserId().toString(),
-                        "/queue/chats",
-                        preview
-                );
-            }
+            chatBroadcaster.messageCreated(message);
 
             // отправляем статус DELIVERED отправителю
             ChatMessage delivered = ChatMessage.builder()

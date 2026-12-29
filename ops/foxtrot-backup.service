@@ -1,0 +1,10 @@
+[Unit]
+Description=Foxtrot encrypted offsite backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/foxtrot/backup.env
+ExecStart=/bin/bash /srv/foxtrot/current/ops/backup.sh
+UMask=0077

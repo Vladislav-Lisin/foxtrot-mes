@@ -16,5 +16,8 @@ public class TwoFactor {
     private Instant setupExpires;
     private long lastStep;
     @Column(length = 1000) private String recoveryHashes;
+    private String challengeHash;
+    private Instant challengeExpires;
+    private String challengePurpose;
     public boolean enabled() { return setupExpires == null; }
 }

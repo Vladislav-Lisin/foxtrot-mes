@@ -82,7 +82,7 @@ const startConference = async () => {
     <UModal
       v-model:open="isSettingsOpen"
       title="Настройки"
-      :ui="{ content: 'max-w-4xl w-[calc(100%-1rem)] h-[min(90dvh,48rem)] overflow-hidden flex flex-col' }"
+      :ui="{ content: 'ft-settings-glass max-w-4xl w-[calc(100%-1rem)] h-[min(90dvh,48rem)] overflow-hidden flex flex-col', overlay: 'bg-black/25' }"
     >
       <template #content>
         <SettingsPanel @close="isSettingsOpen = false" />

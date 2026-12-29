@@ -11,4 +11,8 @@ public interface PrivateIdentityRepository extends JpaRepository<PrivateIdentity
         on conflict (user_id) do nothing
         """, nativeQuery = true)
     int insert(UUID id, String key, String backup);
+
+    @Modifying
+    @Query("update PrivateIdentity i set i.backup = :backup where i.userId = :id and i.publicKey = :key and i.backup not like 'v2:%'")
+    int upgrade(UUID id, String key, String backup);
 }

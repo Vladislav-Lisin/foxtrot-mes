@@ -11,6 +11,11 @@ public class PendingUpload {
     @Column(nullable=false) private UUID userId;
     @Column(nullable=false) private String type;
 
+    @Column(nullable = false)
+    private java.time.Instant createdAt = java.time.Instant.now();
+
+    public String getUrl() { return url; }
+
     protected PendingUpload() {}
 
     public PendingUpload(String url, UUID chatId, UUID userId, String type) {

@@ -79,22 +79,24 @@ class PrivacyTest {
                 .content(body.toString())).andExpect(status().isBadRequest());
     }
 
-    @Test void secondFactorRequiresProofAndRecoveryCodeWorksOnlyOnce() throws Exception {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.foxtrot.messenger.services.EmailSender mail;
+
+    @Test void emailCodeIsRequiredAndWorksOnlyOnce() throws Exception {
         String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
-        var setup = mvc.perform(post("/settings/two-factor/setup").header("Authorization", access)
+        var codes = org.mockito.ArgumentCaptor.forClass(String.class);
+        mvc.perform(post("/settings/two-factor/setup").header("Authorization", access)
                 .contentType("application/json").content("{\"password\":\"test-only\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        var seed = new org.apache.commons.codec.binary.Base32().decode(json.readTree(setup.getContentAsString()).get("seed").asText());
-        var otp = new com.eatthepath.otp.TimeBasedOneTimePasswordGenerator();
-        String code = otp.generateOneTimePasswordString(new javax.crypto.spec.SecretKeySpec(seed, "HmacSHA1"), java.time.Instant.now());
-        var enabled = mvc.perform(post("/settings/two-factor/enable").header("Authorization", access)
-                .contentType("application/json").content(json.createObjectNode().put("code", code).toString()))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        String recovery = json.readTree(enabled.getContentAsString()).get(0).asText();
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(mail).sendLoginCode(org.mockito.Mockito.eq(user.getEmail()), codes.capture());
+        var enable = json.createObjectNode().put("code", codes.getValue());
+        mvc.perform(post("/settings/two-factor/enable").header("Authorization", access)
+                .contentType("application/json").content(enable.toString())).andExpect(status().isOk());
         var login = json.createObjectNode().put("email", user.getEmail()).put("password", "test-only");
         mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))
                 .andExpect(status().isUnauthorized()).andExpect(header().string("X-Two-Factor", "required"));
-        login.put("code", recovery);
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.times(2)).sendLoginCode(org.mockito.Mockito.eq(user.getEmail()), codes.capture());
+        login.put("code", codes.getValue());
         mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))
                 .andExpect(status().isOk());
         mvc.perform(post("/auth/authorization").contentType("application/json").content(login.toString()))

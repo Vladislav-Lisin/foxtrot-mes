@@ -78,3 +78,27 @@ export async function openFile(chatId: string, data: ArrayBuffer, info: { key: s
   const plain = await crypto.subtle.decrypt(params(decode(info.iv), chatId), await aes(decode(info.key)), data);
   return new Blob([plain], { type: info.mime });
 }
+
+
+// The login credential and the backup key are independent outputs. Only the
+// login credential goes to the authentication endpoint.
+export async function deriveCredentials(email: string, password: string) {
+  const input = await crypto.subtle.importKey("raw", bytes(password), "PBKDF2", false, ["deriveBits"]);
+  const material = await crypto.subtle.deriveBits({
+    name: "PBKDF2", hash: "SHA-256", iterations: 600_000,
+    salt: bytes("foxtrot:v2:" + email.trim().toLowerCase()),
+  }, input, 512);
+  return { password: "ft2:" + encode(material.slice(0, 32)), vault: await aes(new Uint8Array(material.slice(32))) };
+}
+
+export async function protectBackup(id: string, backup: Backup, secret: string, vault: CryptoKey): Promise<Backup> {
+  const iv = random(12);
+  const wrapped = await crypto.subtle.encrypt(params(iv, JSON.stringify(["v2", id, backup.publicKey])), vault, decode(secret));
+  return { publicKey: backup.publicKey, backup: "v2:" + encode(new Uint8Array([...iv, ...new Uint8Array(wrapped), ...decode(backup.backup)])) };
+}
+
+export async function unlockBackup(id: string, backup: Backup, vault: CryptoKey) {
+  const data = decode(backup.backup.slice(3));
+  const secret = await crypto.subtle.decrypt(params(data.slice(0, 12), JSON.stringify(["v2", id, backup.publicKey])), vault, data.slice(12, 60));
+  return restorePrivateIdentity(id, { publicKey: backup.publicKey, backup: encode(data.slice(60)) }, encode(secret));
+}

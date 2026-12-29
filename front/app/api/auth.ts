@@ -1,3 +1,4 @@
+import { deriveCredentials } from "../utils/privateCrypto";
 import { apiBase } from "./apiBase";
 import { extractErrorMessage } from "./apiError";
 import type { User } from "~/composables/userState";
@@ -92,13 +93,14 @@ export const startRegistration = async (data: {
   email: string
   password: string
 }) => {
+  const credentials = await deriveCredentials(data.email, data.password);
   const res = await fetch(`${apiBase()}/auth/register/start`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(data)
+    body: JSON.stringify({ ...data, password: credentials.password })
   });
 
   if (!res.ok) {
@@ -110,7 +112,8 @@ export const startRegistration = async (data: {
 export const confirmRegistration = async (data: {
   email: string
   code: string
-}) => {
+}, password: string) => {
+  const credentials = await deriveCredentials(data.email, password);
   const res = await fetch(`${apiBase()}/auth/register/confirm`, {
     method: "POST",
     credentials: "include",
@@ -129,6 +132,10 @@ export const confirmRegistration = async (data: {
   if (response.accessToken || response.token) {
     const { setToken } = useUserState();
     setToken(response.accessToken || response.token || null);
+    if (response.user?.id) {
+      const { unlockAccount } = await import("./privateMessages");
+      await unlockAccount(response.user.id, credentials.vault);
+    }
   }
 
   return response;
@@ -139,15 +146,18 @@ export const loginUser = async (data: {
   email: string
   password: string
 }) => {
-  const res = await fetch(`${apiBase()}/auth/authorization`, {
+  const credentials = await deriveCredentials(data.email, data.password);
+  const submit = (legacy: boolean) => fetch(`${apiBase()}/auth/authorization`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(data)
+    body: JSON.stringify({ ...data, password: credentials.password, legacyPassword: legacy ? data.password : undefined })
   });
 
+  let res = await submit(false);
+  if (res.headers.get("X-Legacy-Login") === "required") res = await submit(true);
   if (!res.ok) {
     if (res.headers.get("X-Two-Factor") === "required") throw new Error("TWO_FACTOR_REQUIRED");
     throw new Error(await extractErrorMessage(res, "Не удалось войти"));
@@ -158,6 +168,10 @@ export const loginUser = async (data: {
   if (response.accessToken || response.token) {
     const { setToken } = useUserState();
     setToken(response.accessToken || response.token || null);
+    if (response.user?.id) {
+      const { unlockAccount } = await import("./privateMessages");
+      await unlockAccount(response.user.id, credentials.vault);
+    }
   }
 
   return response;

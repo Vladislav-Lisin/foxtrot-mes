@@ -16,6 +16,11 @@ public class LogEmailSender implements EmailSender {
     private static final Logger log = LoggerFactory.getLogger(LogEmailSender.class);
 
     @Override
+    public void sendLoginCode(String to, String code) {
+        log.warn("[DEV] Код двухфакторного входа для {}: {}", to, code);
+    }
+
+    @Override
     public void sendRegistrationCode(String to, String code) {
         log.warn("[DEV] Код подтверждения регистрации для {}: {}", to, code);
     }

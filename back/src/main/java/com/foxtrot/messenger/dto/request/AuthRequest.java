@@ -18,6 +18,9 @@ public class AuthRequest {
     @jakarta.validation.constraints.Size(max = 64)
     private String code;
 
+    @jakarta.validation.constraints.Size(max = 72)
+    private String legacyPassword;
+
     public AuthRequest(String email, String password) {
         this.email = email;
         this.password = password;

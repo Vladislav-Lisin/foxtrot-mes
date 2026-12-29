@@ -27,6 +27,11 @@ public class PrivateIdentityController {
         messages.register(principal.getId(), identity);
     }
 
+    @PutMapping("/settings/private-identity")
+    public void upgrade(@AuthenticationPrincipal UserPrincipal principal, @RequestBody PrivateMessages.Identity identity) {
+        messages.upgrade(principal.getId(), identity);
+    }
+
     @GetMapping("/calls/{callId}/private-keys")
     public List<PrivateMessages.Member> participants(@AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID callId) {
         calls.requireParticipant(callId, principal.getId(), null);

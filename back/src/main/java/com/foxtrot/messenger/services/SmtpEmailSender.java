@@ -20,12 +20,22 @@ public class SmtpEmailSender implements EmailSender {
 
     @Override
     public void sendRegistrationCode(String to, String code) {
+        send(to, "Код подтверждения Foxtrot", "Ваш код подтверждения: " + code + "\n\n"
+                + "Код действует 10 минут. Если вы не регистрировались в Foxtrot, просто проигнорируйте письмо.");
+    }
+
+    @Override
+    public void sendLoginCode(String to, String code) {
+        send(to, "Код безопасности Foxtrot", "Код для входа или изменения двухфакторной защиты: " + code
+                + "\n\nКод действует 5 минут. Никому его не сообщайте.");
+    }
+
+    private void send(String to, String subject, String text) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);
-        message.setSubject("Код подтверждения Foxtrot");
-        message.setText("Ваш код подтверждения: " + code + "\n\n"
-                + "Код действует 10 минут. Если вы не регистрировались в Foxtrot, просто проигнорируйте письмо.");
+        message.setSubject(subject);
+        message.setText(text);
         mailSender.send(message);
     }
 }

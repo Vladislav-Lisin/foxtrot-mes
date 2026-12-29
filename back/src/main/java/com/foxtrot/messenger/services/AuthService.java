@@ -63,8 +63,11 @@ public class AuthService implements IAuthService {
         this.emailSender = emailSender;
     }
 
+    public static final String DERIVED = "{ft2}";
+    public static class LegacyLogin extends RuntimeException {}
+
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = TwoFactorService.CodeRequired.class)
     public AuthResponse login(AuthRequest request) {
 
         // Одно и то же сообщение для "нет такого email" и "неверный пароль" -
@@ -73,12 +76,21 @@ public class AuthService implements IAuthService {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new InvalidCredentialsException("Неверный email или пароль."));
 
-        if (!encoder.matches(request.getPassword(), user.getPasswordHash())) {
+        String stored = user.getPasswordHash();
+        boolean modern = stored.startsWith(DERIVED);
+        String password = request.getPassword();
+        boolean upgrade = !modern && request.getLegacyPassword() != null;
+        if (!modern && password.startsWith("ft2:") && !upgrade) throw new LegacyLogin();
+        String candidate = upgrade ? request.getLegacyPassword() : password;
+        if ((modern && !password.startsWith("ft2:")) || !encoder.matches(candidate, modern ? stored.substring(DERIVED.length()) : stored)) {
             Activity.log("LOGIN_FAILED", "email", request.getEmail(), "reason", "bad_password");
             throw new InvalidCredentialsException("Неверный email или пароль.");
         }
         if (user.isPlatformBlocked()) throw new InvalidCredentialsException("Неверный email или пароль.");
         twoFactor.verifyLogin(user.getId(), request.getCode());
+        if (upgrade && password.matches("ft2:[A-Za-z0-9+/]{43}=")) {
+            user.setPasswordHash(DERIVED + encoder.encode(password));
+        }
         Activity.log("LOGIN_OK", "user", user.getId());
         user.setLastSeen(LocalDateTime.now());
         userRepository.save(user); // иначе lastSeen нигде не персистится - "в сети" никогда не было бы правдой
@@ -119,7 +131,8 @@ public class AuthService implements IAuthService {
 
         pending.setEmail(request.email);
         pending.setUsername(request.username);
-        pending.setPasswordHash(encoder.encode(request.password));
+        pending.setPasswordHash((request.password.matches("ft2:[A-Za-z0-9+/]{43}=") ? DERIVED : "")
+                + encoder.encode(request.password));
         pending.setCodeHash(encoder.encode(code));
         pending.setExpiresAt(now.plusMinutes(CODE_TTL_MINUTES));
         pending.setAttempts(0);

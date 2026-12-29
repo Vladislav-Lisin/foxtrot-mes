@@ -129,7 +129,7 @@ async function confirmCode() {
     const result = await confirmRegistration({
       email: pendingData.value.email,
       code: code.value.trim(),
-    });
+    }, pendingData.value.password);
 
     if (result.user) {
       setUser(result.user);

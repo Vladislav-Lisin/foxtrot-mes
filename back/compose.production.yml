@@ -1,0 +1,35 @@
+services:
+  backend:
+    environment:
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      APP_COOKIE_SECURE: "true"
+      APP_MAIL_MODE: smtp
+      APP_MAIL_FROM: ${APP_MAIL_FROM:?Set APP_MAIL_FROM}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:?Set SPRING_MAIL_HOST}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:?Set SPRING_MAIL_USERNAME}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:?Set SPRING_MAIL_PASSWORD}
+      VOICE_STORAGE_KEY: ${VOICE_STORAGE_KEY:?Set VOICE_STORAGE_KEY}
+      MEDIA_SERVICE_PUBLIC_URL: https://fox-trot.space:8443
+      APP_CORS_ALLOWED_ORIGIN_PATTERNS: https://fox-trot.space
+      APP_WEBSOCKET_ALLOWED_ORIGIN_PATTERNS: https://fox-trot.space
+  frontend:
+    environment:
+      NUXT_PUBLIC_API_BASE: https://fox-trot.space
+  media-service:
+    environment:
+      MEDIASOUP_ANNOUNCED_IP: 193.43.146.151
+      TURN_HOST: turn.fox-trot.space
+      TURN_SECRET: ${TURN_SECRET:?Set TURN_SECRET}
+      TURN_TLS_PORT: 443
+  coturn:
+    environment:
+      TURN_REALM: fox-trot.space
+      TURN_HOST: turn.fox-trot.space
+      TURN_EXTERNAL_IP: 193.43.146.151
+      TURN_LISTENING_IP: ${TURN_LISTENING_IP:?Set TURN_LISTENING_IP}
+      TURN_SECRET: ${TURN_SECRET:?Set TURN_SECRET}
+  nginx:
+    environment:
+      FOXTROT_PRODUCTION: "true"
+    volumes:
+      - ${NGINX_CERTS_DIR:?Set NGINX_CERTS_DIR}:/etc/nginx/certs:ro

@@ -59,47 +59,47 @@ const choose = async (value: GroupInvitePolicy) => {
 </script>
 
 <template>
-  <div class="flex w-full flex-col items-center gap-4 p-4">
-    <section v-if="account" class="flex w-full flex-col gap-3">
-      <div class="flex items-center justify-between gap-3">
-        <h3 class="font-semibold">Скрытый аккаунт</h3>
+  <div class="privacy-layout">
+    <div class="privacy-intro"><h2>Приватность и безопасность</h2><p>Управляйте видимостью аккаунта и доступом к нему.</p></div>
+    <section v-if="account" class="privacy-card">
+      <div class="privacy-card-heading">
+        <span class="privacy-icon"><UIcon name="i-lucide-eye-off" /></span>
+        <div class="grow"><h3>Скрытый аккаунт</h3><p>При пересылке имя останется видимым, ссылка на профиль исчезнет.</p></div>
         <USwitch :model-value="account.hidden" :disabled="isSaving" aria-label="Скрытый аккаунт"
           @update:model-value="hidden => changeAccount('hidden', 'PUT', JSON.stringify({ hidden }))" />
       </div>
-      <p class="text-sm text-[var(--ink-2)]">При пересылке ваших сообщений имя останется видимым, а ссылка на профиль исчезнет.</p>
-      <h3 class="font-semibold">Заблокированные пользователи</h3>
-      <p v-if="!account.blocked.length" class="text-sm text-[var(--ink-2)]">Список пуст</p>
+    </section>
+    <section v-if="account" class="privacy-card">
+      <div class="privacy-card-heading">
+        <span class="privacy-icon"><UIcon name="i-lucide-user-round-x" /></span>
+        <div><h3>Заблокированные пользователи</h3><p v-if="!account.blocked.length">Список пуст</p></div>
+      </div>
       <div v-for="person in account.blocked" :key="person.id" class="flex items-center gap-3">
         <UAvatar :src="mediaUrl(person.avatarUrl) ?? undefined" :alt="person.username" />
         <span class="min-w-0 flex-1 truncate">{{ person.username }} · @{{ person.tag }}</span>
         <UButton size="sm" variant="soft" :disabled="isSaving" @click="changeAccount('blocked/' + person.id, 'DELETE')">Разблокировать</UButton>
       </div>
     </section>
-    <AccountSettingsTwoFactor />
-    <AccountSettingsPrivateKeys />
-    <h3 class="text-base font-semibold text-[var(--ink-1)]">
-      Кто может добавлять меня в группы
-    </h3>
-
-    <div class="flex gap-2">
-      <UButton
-        v-for="option in options"
-        :key="option.key"
-        size="sm"
-        :color="policy === option.key ? 'primary' : 'neutral'"
-        :variant="policy === option.key ? 'solid' : 'outline'"
-        :label="option.label"
-        :disabled="isLoading || isSaving"
-        @click="choose(option.key)"
-      />
-    </div>
-
-    <p class="max-w-md text-center text-sm text-[var(--ink-2)]">
-      «Никто» - добавить вас по тегу нельзя. Вступить в группу самостоятельно по ссылке-приглашению при этом по-прежнему можно.
-    </p>
-
-    <p v-if="errorMessage" class="text-sm text-[var(--err)]">
-      {{ errorMessage }}
-    </p>
+    <div class="privacy-card"><AccountSettingsTwoFactor /></div>
+    <section class="privacy-card">
+      <div class="privacy-card-heading">
+        <span class="privacy-icon"><UIcon name="i-lucide-lock-keyhole" /></span>
+        <div><h3>Сквозное шифрование</h3><p>Личные чаты и группы синхронизируются при входе в аккаунт.</p></div>
+      </div>
+    </section>
+    <section class="privacy-card">
+      <div class="privacy-card-heading">
+        <span class="privacy-icon"><UIcon name="i-lucide-users" /></span>
+        <div><h3>Кто может добавлять меня в группы</h3><p>По ссылке-приглашению можно вступить самостоятельно.</p></div>
+      </div>
+      <div class="privacy-options" role="group" aria-label="Кто может добавлять меня в группы">
+        <button v-for="option in options" :key="option.key" type="button" :aria-pressed="policy === option.key"
+          :disabled="isLoading || isSaving" @click="choose(option.key)">
+          <UIcon :name="policy === option.key ? 'i-lucide-check' : option.key === 'NOBODY' ? 'i-lucide-user-round-x' : 'i-lucide-users'" class="size-4" />
+          {{ option.label }}
+        </button>
+      </div>
+    </section>
+    <p v-if="errorMessage" class="text-sm text-[var(--err)]" role="alert">{{ errorMessage }}</p>
   </div>
 </template>

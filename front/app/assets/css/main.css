@@ -386,3 +386,70 @@ body {
 
 /* Keep avatars and presence indicators circular. */
 .ft-composer-input.rounded-full, .ft-panel-sidebar { border-radius: calc(var(--ui-radius) * 3); }
+
+/* Shared glass surface for the settings dialog */
+.ft-settings-glass {
+  background:
+    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 58%),
+    linear-gradient(135deg, rgb(255 255 255 / 5%), transparent 45%),
+    color-mix(in srgb, var(--paper-2) 78%, transparent);
+  backdrop-filter: blur(24px) saturate(145%);
+  border: 1px solid color-mix(in srgb, var(--rule-strong) 72%, transparent);
+  border-radius: calc(var(--ui-radius) * 3);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 19%), 0 16px 48px rgb(0 0 0 / 22%);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .ft-settings-glass { background: var(--paper-2); }
+}
+
+/* Privacy settings */
+.privacy-layout { display:flex; flex-direction:column; gap:12px; max-width:760px; margin:auto; }
+.privacy-intro { padding:2px 4px 8px; }
+.privacy-intro h2 { font-size:1.3rem; font-weight:650; letter-spacing:-.025em; color:var(--ink-1); }
+.privacy-intro p, .privacy-card-heading p { color:var(--ink-2); font-size:.875rem; line-height:1.5; margin-top:3px; }
+.privacy-card { display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:calc(var(--ui-radius) * 2.5);
+  background: linear-gradient(120deg, rgb(255 255 255 / 7%), transparent 65%),
+              color-mix(in srgb, var(--paper-3) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rule-strong) 62%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 3px 10px rgb(0 0 0 / 4%);
+}
+.privacy-card-heading { display:flex; align-items:center; gap:12px; }
+.privacy-card-heading h3 { font-weight:600; color:var(--ink-1); }
+.privacy-icon { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:calc(var(--ui-radius) * 1.8);
+  color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, transparent); font-size:19px; }
+.privacy-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 20rem;
+  margin-left: 48px;
+}
+.privacy-options button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45rem;
+  min-height: 42px;
+  padding: 6px;
+  border-radius: calc(var(--ui-radius) * 1.6);
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink-1) 4%, transparent);
+  border: 1px solid var(--rule-strong);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color .16s, border-color .16s, color .16s;
+}
+.privacy-options button:hover { color: var(--ink-1); border-color: var(--accent-line); }
+.privacy-options button[aria-pressed=true] {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: linear-gradient(145deg, rgb(255 255 255 / 9%), transparent), var(--accent-soft);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 15%);
+}
+.privacy-options button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.privacy-options button:disabled { cursor: wait; opacity: .7; }
+@media (max-width: 540px) {
+  .privacy-options { margin-left: 0; max-width: none; }
+  .privacy-card { padding: 12px; }
+}

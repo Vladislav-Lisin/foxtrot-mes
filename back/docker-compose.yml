@@ -41,7 +41,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5433/${POSTGRES_DB:-foxtrot}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-update}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: ${SPRING_JPA_HIBERNATE_DDL_AUTO:-validate}
       SPRING_JPA_SHOW_SQL: ${SPRING_JPA_SHOW_SQL:-false}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-900000}
@@ -59,6 +59,14 @@ services:
       APP_CORS_ALLOWED_ORIGIN_PATTERNS: ${APP_CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
       SERVER_ADDRESS: 127.0.0.1
       APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-true}
+      APP_MAIL_MODE: ${APP_MAIL_MODE:-smtp}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      SPRING_MAIL_STARTTLS: ${SPRING_MAIL_STARTTLS:-true}
+      SPRING_MAIL_SSL: ${SPRING_MAIL_SSL:-false}
       OTP_STORAGE_KEY: ${OTP_STORAGE_KEY:-}
       VOICE_STORAGE_KEY: ${VOICE_STORAGE_KEY:-}
       PORT: 8080
@@ -70,6 +78,7 @@ services:
       # Путь ВНУТРИ контейнера - фиксированный, реальное расположение на хосте
       # задаётся через volumes ниже (UPLOADS_HOST_DIR), как и у certs у nginx.
       APP_UPLOADS_DIR: /app/uploads
+      UPLOAD_DAILY_BYTES: ${UPLOAD_DAILY_BYTES:-524288000}
       LOG_DIR: /app/logs
     volumes:
       # Фон чата (загруженные пользователями картинки) - бинд-маунт, иначе файлы
@@ -216,7 +225,12 @@ services:
           --no-tlsv1 --no-tlsv1_1 \
           --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT" \
           --use-auth-secret --static-auth-secret="$$TURN_SECRET" \
-          --realm="$$TURN_REALM" --no-cli $$EXTRA_ARGS
+          --realm="$$TURN_REALM" --no-cli --no-loopback-peers --no-multicast-peers \
+          --denied-peer-ip=10.0.0.0-10.255.255.255 \
+          --denied-peer-ip=172.16.0.0-172.31.255.255 \
+          --denied-peer-ip=192.168.0.0-192.168.255.255 \
+          --denied-peer-ip=169.254.0.0-169.254.255.255 \
+          --user-quota=12 --total-quota=200 $$EXTRA_ARGS
 
   # Опционален - единая точка входа 443 с TLS для реальной сети (без него backend/media-service/
   # frontend торчат отдельными портами без HTTPS - браузер не даст доступ к камере/микрофону).

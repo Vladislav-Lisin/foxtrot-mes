@@ -1,7 +1,7 @@
 import { apiBase } from "./apiBase";
 import { secureFetch } from "./auth";
 import { getChatHistory, sendChatMessage } from "./chats";
-import { createBackup, fingerprint, openFile, openMessage, prefix, restorePrivateIdentity, sealFile, sealMessage } from "../utils/privateCrypto";
+import { createBackup, protectBackup, unlockBackup, openFile, openMessage, prefix, sealFile, sealMessage } from "../utils/privateCrypto";
 import type { Backup, PrivateIdentity, Member } from "../utils/privateCrypto";
 import type { ChatHistoryMessage, ChatMessage, AttachmentType, MessageReply, MessageContext } from "~/types/chat";
 
@@ -41,21 +41,35 @@ export async function identityStatus(id: string) {
   return { identity: null, backup: text ? JSON.parse(text) as Backup : null };
 }
 
-export async function setupIdentity(id: string, backup: Backup, code: string, publish: boolean) {
-  const identity = await restorePrivateIdentity(id, backup, code);
-  if (publish) await request(identityPath, { method: "POST", body: JSON.stringify(backup) });
+export async function unlockAccount(id: string, vault: CryptoKey) {
+  const response = await request(identityPath);
+  const text = await response.text();
+  let backup: Backup | null = text ? JSON.parse(text) : null;
+  if (!backup || !backup.backup.startsWith("v2:")) {
+    const fresh = backup ? null : await createBackup(id);
+    const secret = fresh?.recoveryCode ?? await local<string>(`transfer:${id}`);
+    if (!secret) throw new Error("Для переноса старой истории войдите на устройстве, где она уже доступна.");
+    const protectedCopy = await protectBackup(id, backup ?? fresh!.backup, secret, vault);
+    const result = await secureFetch(apiBase() + identityPath, {
+      method: backup ? "PUT" : "POST", body: JSON.stringify(protectedCopy),
+    });
+    if (result.ok) backup = protectedCopy;
+    else {
+      backup = await (await request(identityPath)).json();
+      if (!backup?.backup.startsWith("v2:")) throw new Error("Не удалось сохранить ключ переписки");
+    }
+  }
+  const identity = await unlockBackup(id, backup, vault);
   await local(id, identity);
-  return identity;
 }
 
-export { createBackup, fingerprint };
 export async function roster(chatId: string): Promise<Member[]> {
   return (await request(`/chats/${chatId}/private-keys`)).json();
 }
 
 export async function useKeys(id: string, members: Member[], sending: boolean) {
   const identity = await local<PrivateIdentity>(id);
-  if (!identity) throw new Error("Сначала настройте шифрование в разделе «Приватность».");
+  if (!identity) throw new Error("Войдите в аккаунт заново, чтобы загрузить переписку.");
   if (members.find(m => m.id === id)?.publicKey !== identity.publicKey) throw new Error("Ключ этого аккаунта изменился");
   for (const member of members) {
     if (member.id === id) continue;
@@ -63,15 +77,7 @@ export async function useKeys(id: string, members: Member[], sending: boolean) {
     const known = await local<string>(pin);
     if (known && known !== member.publicKey) throw new Error(`Изменился ключ пользователя ${member.name}`);
     if (!sending || known) continue;
-    if (!member.publicKey) throw new Error(`${member.name} ещё не настроил шифрование в разделе «Приватность».`);
-    const code = await fingerprint(member.id, member.publicKey);
-    if (!window.confirm(`Сверьте с ${member.name} по другому каналу отпечаток ключа из настроек приватности.
-
-${code}
-
-Ключ совпадает?`)) {
-      throw new Error("Отправка отменена. Сначала проверьте ключ собеседника.");
-    }
+    if (!member.publicKey) throw new Error(`Пользователю ${member.name} нужно войти в Foxtrot после обновления.`);
     await local(pin, member.publicKey);
   }
   return identity;

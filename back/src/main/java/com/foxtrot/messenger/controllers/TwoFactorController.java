@@ -26,19 +26,25 @@ public class TwoFactorController {
     public record Disable(@NotBlank String password, @NotBlank String code) {}
 
     @GetMapping
-    public Map<String, Boolean> status(@AuthenticationPrincipal UserPrincipal principal) {
-        return Map.of("enabled", factors.enabled(principal.getId()));
+    public Map<String, Object> status(@AuthenticationPrincipal UserPrincipal principal) {
+        return Map.of("enabled", factors.enabled(principal.getId()), "email", principal.getUser().getEmail());
     }
 
     @PostMapping("/setup")
-    public Map<String, String> setup(@AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody Password request) {
-        return checked(principal, () -> Map.of("seed", factors.begin(principal.getId(), request.password())));
+    public void setup(@AuthenticationPrincipal UserPrincipal principal, @Valid @RequestBody Password request) {
+        checked(principal, () -> {
+            factors.begin(principal.getId(), request.password());
+            return null;
+        });
     }
 
     @PostMapping("/enable")
-    public List<String> enable(@AuthenticationPrincipal UserPrincipal principal, @RequestAttribute UUID sessionId,
+    public void enable(@AuthenticationPrincipal UserPrincipal principal, @RequestAttribute UUID sessionId,
                                @Valid @RequestBody Code request) {
-        return checked(principal, () -> factors.enable(principal.getId(), sessionId, request.code()));
+        checked(principal, () -> {
+            factors.enable(principal.getId(), sessionId, request.code());
+            return null;
+        });
     }
 
     @PostMapping("/disable")

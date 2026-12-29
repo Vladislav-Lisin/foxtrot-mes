@@ -34,11 +34,23 @@ public class PrivateMessages {
 
     @Transactional
     public void register(UUID userId, Identity identity) {
-        if (identity == null || decode(identity.publicKey()).length != 65 || decode(identity.backup()).length != 60) {
+        if (identity == null || decode(identity.publicKey()).length != 65 || !validBackup(identity.backup())) {
             throw new IllegalArgumentException("Некорректный ключ");
         }
         if (identities.insert(userId, identity.publicKey(), identity.backup()) != 1) {
             throw new IllegalArgumentException("Ключ уже создан. Восстановите его на устройстве.");
+        }
+    }
+
+    private boolean validBackup(String backup) {
+        return backup != null && (backup.startsWith("v2:") ? decode(backup.substring(3)).length == 120 : decode(backup).length == 60);
+    }
+
+    @Transactional
+    public void upgrade(UUID userId, Identity identity) {
+        if (identity == null || !validBackup(identity.backup()) || !identity.backup().startsWith("v2:")
+                || identities.upgrade(userId, identity.publicKey(), identity.backup()) != 1) {
+            throw new IllegalArgumentException("Копия ключа уже обновлена");
         }
     }
 

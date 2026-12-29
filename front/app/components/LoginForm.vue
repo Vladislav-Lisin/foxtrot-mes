@@ -22,7 +22,7 @@ const fields = computed<AuthFormField[]>(() => [
     placeholder: "Введите пароль",
     required: true,
   },
-  ...(needsCode.value ? [{ name: "code", type: "text" as const, label: "Код из приложения или резервный код", required: true }] : []),
+  ...(needsCode.value ? [{ name: "code", type: "text" as const, label: "Код из письма", required: true }] : []),
 ]);
 
 const schema = z.object({
@@ -57,7 +57,7 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
   } catch (e: unknown) {
     if (e instanceof Error && e.message === "TWO_FACTOR_REQUIRED") {
       needsCode.value = true;
-      error.value = "Введите одноразовый код";
+      error.value = "Введите шестизначный код из письма. Он действует 5 минут.";
     } else if (e instanceof Error) {
       error.value = e.message
     } else {

@@ -21,8 +21,15 @@ jobs:
       - run: npm install
       - run: npm run dist
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEBUG: electron-builder
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foxtrot-windows-installer
+          path: desktop/dist/*
+          if-no-files-found: error
       - uses: softprops/action-gh-release@v2
+        if: success()
         with:
           tag_name: ${{ github.ref_name }}
           files: desktop/dist/*

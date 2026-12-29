@@ -8,7 +8,7 @@ const toggleTheme = () => {
 </script>
 
 <template>
-  <div class="relative mx-auto mt-8 w-full max-w-md px-4 pb-16">
+  <div class="relative mx-auto mt-8 flex w-full max-w-md flex-col items-center px-4 pb-16">
     <UButton
       class="absolute right-4 top-0"
       color="neutral"
@@ -18,7 +18,7 @@ const toggleTheme = () => {
       :title="isDark ? 'Светлая тема' : 'Тёмная тема'"
       @click="toggleTheme"
     />
-    <div class="mb-5 flex flex-col items-center gap-1.5 text-center">
+    <div class="mb-5 flex w-full flex-col items-center gap-1.5 text-center">
       <img src="/fox.png" alt="" class="h-16 w-16">
       <span class="text-2xl font-bold tracking-tight text-[var(--ink-1)]">Foxtrot</span>
       <p class="text-sm text-[var(--ink-2)]">
@@ -26,7 +26,7 @@ const toggleTheme = () => {
       </p>
     </div>
 
-    <div class="mb-4 flex gap-1 rounded-lg border border-[var(--rule)] bg-[var(--paper-1)] p-1" role="group" aria-label="Вход или регистрация">
+    <div class="mb-4 flex w-full gap-1 rounded-lg border border-[var(--rule)] bg-[var(--paper-1)] p-1" role="group" aria-label="Вход или регистрация">
       <button
         type="button"
         class="flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"

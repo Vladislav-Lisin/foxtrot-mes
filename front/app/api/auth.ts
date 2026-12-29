@@ -134,7 +134,11 @@ export const confirmRegistration = async (data: {
     setToken(response.accessToken || response.token || null);
     if (response.user?.id) {
       const { unlockAccount } = await import("./privateMessages");
-      await unlockAccount(response.user.id, credentials.vault);
+      try {
+        await unlockAccount(response.user.id, credentials.vault);
+      } catch (error) {
+        console.warn("Foxtrot history unlock deferred", error);
+      }
     }
   }
 
@@ -170,7 +174,11 @@ export const loginUser = async (data: {
     setToken(response.accessToken || response.token || null);
     if (response.user?.id) {
       const { unlockAccount } = await import("./privateMessages");
-      await unlockAccount(response.user.id, credentials.vault);
+      try {
+        await unlockAccount(response.user.id, credentials.vault);
+      } catch (error) {
+        console.warn("Foxtrot history unlock deferred", error);
+      }
     }
   }
 

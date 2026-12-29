@@ -109,4 +109,10 @@ public class Chats {
     public void setAvatarUrl(String avatarUrl) {
         this.avatarUrl = avatarUrl;
     }
+
+    @Column(name = "cover_url", length = 512)
+    private String coverUrl;
+
+    public String getCoverUrl() { return coverUrl; }
+    public void setCoverUrl(String value) { coverUrl = value; }
 }

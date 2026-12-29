@@ -32,6 +32,8 @@ export type GroupMemberDTO = {
 }
 
 export type ChatPreviewDTO = {
+  notificationsMuted?: boolean
+  groupCoverUrl?: string | null
   chatId: string
   // null для групповых чатов
   partner: UserResponse | null
@@ -65,7 +67,7 @@ export type ChatPreviewDTO = {
 export type MessageStatus = "SENT" | "DELIVERED" | "READ"
 
 // Тип вложения определяет сервер по расширению файла
-export type AttachmentType = "IMAGE" | "VIDEO"
+export type AttachmentType = "IMAGE" | "VIDEO" | "AUDIO"
 
 export type ChatAttachment = {
   url: string
@@ -77,6 +79,7 @@ export type MessageContext = { replyToId?: string; quoteText?: string; forwardMe
 export type ChatMessage = {
   reply?: MessageReply | null
   forwardAuthor?: string | null
+  forwardProfile?: boolean
   id?: string
   chatId: string
   senderId?: string
@@ -110,6 +113,7 @@ export type ReadMessageRequest = {
 export type ChatHistoryMessage = {
   reply?: MessageReply | null
   forwardAuthor?: string | null
+  forwardProfile?: boolean
   id: string
   senderId: string
   content: string | number[] | null

@@ -2,12 +2,15 @@
 import { apiBase, mediaUrl } from "~/api/apiBase";
 import GroupInfo from "./GroupInfo.vue";
 import MediaViewer from "./MediaViewer.vue";
+import UserProfileModal from "./UserProfileModal.vue";
 import { dayKey, dayLabel, formatClock, formatDuration, formatLastSeen } from "~/utils/chatTime";
-import { getChatMessage, MAX_ATTACHMENT_BYTES, uploadChatAttachment } from "~/api/chats";
-import type { AttachmentType, ChatMessage } from "~/types/chat";
+import { uploadVoice } from "~/api/voice";
+import { getForwardAuthor, getChatMessage, MAX_ATTACHMENT_BYTES, uploadChatAttachment } from "~/api/chats";
+import type { AttachmentType, ChatAttachment, ChatMessage, UserResponse } from "~/types/chat";
 import type { DropdownMenuItem } from "@nuxt/ui";
 
 const messageText = ref("");
+const dialogEl = ref<HTMLElement | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 
 defineProps<{
@@ -20,6 +23,11 @@ defineEmits<{
 
 const {
   selectedChat,
+  openPrivateConversation,
+  findPrivateConversation,
+  savedConversation,
+  getSavedConversation,
+  selectChat,
   chatPreviews,
   currentMessages,
   sendMessage,
@@ -30,17 +38,55 @@ const {
   searchMessagesInChat
 } = useChats();
 
+const { user } = useUserState();
 const originalMessage = ref<import("~/types/chat").ChatHistoryMessage | null>(null);
 const replyDraft = ref<{ message: ChatMessage; quote?: string } | null>(null);
 const selectionDraft = ref<{ message: ChatMessage; text: string } | null>(null);
+const quoteMessage = ref<ChatMessage | null>(null);
+const quoteTextEl = ref<HTMLElement | null>(null);
+const quoteSelection = ref("");
+const forwardProfile = ref<UserResponse | null>(null);
+const profileLoading = ref(false);
+const profileError = ref("");
+const profileMode = ref<"partner" | "forward" | null>(null);
+const profileOpen = computed({
+  get: () => profileMode.value !== null,
+  set: (open: boolean) => { if (!open) profileMode.value = null; },
+});
+const profileIsSelf = computed(() =>
+  profileMode.value === "forward" && !!forwardProfile.value && forwardProfile.value.id === user.value?.id,
+);
+const profileChat = computed(() => {
+  if (profileMode.value === "partner") return selectedChat.value;
+  if (profileIsSelf.value) return savedConversation.value;
+  return forwardProfile.value ? findPrivateConversation(forwardProfile.value.id) : null;
+});
+const profile = computed(() => {
+  if (profileMode.value === "partner") return selectedChat.value;
+  const author = forwardProfile.value;
+  if (!author) return null;
+  return {
+    username: author.username,
+    avatar: mediaUrl(author.avatarUrl),
+    userTag: author.tag,
+    partnerOnline: profileChat.value?.partnerOnline ?? author.online,
+    partnerStatusText: author.statusText,
+    partnerBio: author.bio,
+  };
+});
+let profileRequest = 0;
 const forwarding = ref<ChatMessage | null>(null);
 const forwardSearch = ref("");
 const forwardComment = ref("");
 const hideForwardAuthor = ref(false);
 const forwardBusy = ref(false);
 const forwardTargets = computed(() => chatPreviews.value.filter(chat => chat.chatId && !chat.leftGroup && !chat.blockedByMe && !chat.blockedByPartner && (chat.username ?? "").toLowerCase().includes(forwardSearch.value.toLowerCase())));
-const shortMessage = (msg: ChatMessage) => msg.content || (msg.attachmentType === "VIDEO" ? "Видео" : "Фото");
-const focusComposer = () => nextTick(() => document.querySelector<HTMLTextAreaElement>(".message-composer textarea, .composer-input, textarea")?.focus());
+const shortMessage = (msg: ChatMessage) => {
+  if (msg.content) return msg.content;
+  if (msg.attachmentType === "AUDIO") return "Голосовое сообщение";
+  return msg.attachmentType === "VIDEO" ? "Видео" : "Фото";
+};
+const focusComposer = () => nextTick(() => dialogEl.value?.querySelector<HTMLInputElement>(".ft-composer-input")?.focus());
 const startReply = (msg: ChatMessage, quote?: string) => {
   editingMessage.value = null;
   replyDraft.value = { message: msg, quote };
@@ -48,15 +94,91 @@ const startReply = (msg: ChatMessage, quote?: string) => {
   window.getSelection()?.removeAllRanges();
   void focusComposer();
 };
-const captureQuote = (event: Event, msg: ChatMessage) => {
+function readSelection(container: HTMLElement, content: string) {
   const selection = window.getSelection();
-  const container = event.currentTarget as HTMLElement;
   const text = selection?.toString() ?? "";
-  selectionDraft.value = text.trim() && text.length <= 1000 && selection?.anchorNode && selection.focusNode
-    && container.contains(selection.anchorNode) && container.contains(selection.focusNode)
-    && msg.content?.includes(text) ? { message: msg, text } : null;
+  if (!text.trim() || !selection?.anchorNode || !selection.focusNode) return "";
+  if (!container.contains(selection.anchorNode) || !container.contains(selection.focusNode)) return "";
+  return content.includes(text) ? text : "";
+}
+const captureQuote = (event: Event, msg: ChatMessage) => {
+  const text = readSelection(event.currentTarget as HTMLElement, msg.content ?? "");
+  selectionDraft.value = text && text.length <= 1000 ? { message: msg, text } : null;
 };
+function openQuoteEditor(message: ChatMessage) {
+  window.getSelection()?.removeAllRanges();
+  quoteSelection.value = "";
+  quoteMessage.value = message;
+}
+function confirmQuote() {
+  const message = quoteMessage.value;
+  if (!message || !quoteSelection.value || quoteSelection.value.length > 1000) return;
+  quoteMessage.value = null;
+  startReply(message, quoteSelection.value);
+}
+async function showForwardProfile(message: ChatMessage) {
+  if (!message.id || !message.forwardProfile) return;
+  const request = ++profileRequest;
+  profileMode.value = "forward";
+  profileLoading.value = true;
+  profileError.value = "";
+  forwardProfile.value = null;
+  try {
+    const author = await getForwardAuthor(message.chatId, message.id);
+    if (request === profileRequest) forwardProfile.value = author;
+  } catch (e) {
+    if (request === profileRequest) profileError.value = e instanceof Error ? e.message : "Профиль автора недоступен";
+  } finally {
+    if (request === profileRequest) profileLoading.value = false;
+  }
+}
+async function messageProfile() {
+  const author = profileMode.value === "forward" ? forwardProfile.value : null;
+  const own = profileIsSelf.value;
+  profileOpen.value = false;
+  try {
+    if (own) {
+      await selectChat(await getSavedConversation());
+    } else if (author) {
+      await openPrivateConversation(author);
+    }
+    await focusComposer();
+  } catch (e) {
+    useToast().add({ title: "Не удалось открыть переписку", description: e instanceof Error ? e.message : undefined, color: "error" });
+  }
+}
+
+async function searchProfileChat() {
+  const own = profileIsSelf.value;
+  const current = profileChat.value;
+  profileOpen.value = false;
+  try {
+    const chat = own ? await getSavedConversation() : current;
+    if (!chat?.chatId) return;
+    if (selectedChat.value?.chatId !== chat.chatId) await selectChat(chat);
+    if (selectedChat.value?.chatId === chat.chatId) isSearchOpen.value = true;
+  } catch (e) {
+    useToast().add({ title: "Не удалось открыть поиск", description: e instanceof Error ? e.message : undefined, color: "error" });
+  }
+}
+
+function callProfile() {
+  if (profileIsSelf.value) {
+    profileOpen.value = false;
+    void placeCall(startStandaloneCall);
+    return;
+  }
+  const chat = profileChat.value;
+  if (!chat?.chatId || chat.blockedByMe || chat.blockedByPartner) return;
+  profileOpen.value = false;
+  void callChat(chat.chatId);
+}
 const captureDocumentSelection = () => {
+  if (quoteMessage.value) {
+    const container = quoteTextEl.value;
+    quoteSelection.value = container ? readSelection(container, quoteMessage.value.content ?? "") : "";
+    return;
+  }
   const selection = window.getSelection();
   const textNode = selection?.anchorNode;
   const element = textNode instanceof Element ? textNode : textNode?.parentElement;
@@ -172,6 +294,7 @@ const messageMenuItems = (msg: ChatMessage): DropdownMenuItem[][] => {
   }
   const actions: DropdownMenuItem[] = [
     { label: "Ответить", icon: "i-lucide-reply", onSelect: () => startReply(msg) },
+    ...(msg.content?.trim() ? [{ label: "Выбрать фрагмент для ответа", icon: "i-lucide-quote", onSelect: () => openQuoteEditor(msg) }] : []),
     { label: "Переслать", icon: "i-lucide-forward", onSelect: () => openForward(msg) },
   ];
   if (selectionDraft.value && selectionDraft.value.message.id === msg.id) {
@@ -190,14 +313,6 @@ onBeforeUnmount(clearAttachment);
 // Фон конкретного чата важнее фона по умолчанию (общего для всех чатов).
 // Свой фон чата/профиля перекрывает общий фон приложения; без него — прозрачно.
 const chatBackgroundStyle = computed(() => ({}));
-
-const isProfileOpen = ref(false);
-const isAvatarZoomed = ref(false);
-const partnerOnlineText = computed(() => {
-  const online = selectedChat.value?.partnerOnline;
-  if (online == null) return "";
-  return online ? "в сети" : "не в сети";
-});
 
 const isSearchOpen = ref(false);
 const searchQuery = ref("");
@@ -262,8 +377,7 @@ watch(() => selectedChat.value?.chatId, () => {
   searchResults.value = [];
 });
 
-const { user } = useUserState();
-const { startChatCall, joinExistingCall, activeCall, activeCallByChat, checkActiveCallForChat } = useCall();
+const { startChatCall, startStandaloneCall, joinExistingCall, activeCall, activeCallByChat, checkActiveCallForChat } = useCall();
 
 const startingCall = ref(false);
 
@@ -278,11 +392,17 @@ const activeCallForChat = computed(() => {
   return call;
 });
 
-const callSelectedChat = async () => {
-  if (!selectedChat.value?.chatId || startingCall.value) return;
+const callSelectedChat = () => callChat(selectedChat.value?.chatId);
+
+const callChat = (chatId?: string | null) => {
+  if (chatId) return placeCall(() => startChatCall(chatId));
+};
+
+const placeCall = async (start: typeof startStandaloneCall) => {
+  if (startingCall.value) return;
   startingCall.value = true;
   try {
-    const call = await startChatCall(selectedChat.value.chatId);
+    const call = await start();
     await navigateTo(`/call/${call.callId}`);
   } catch (e) {
     const toast = useToast();
@@ -393,16 +513,15 @@ const headerDescription = computed(() => {
     return members.length > 1 ? `${count}, ${members.filter(m => m.online).length} в сети` : count;
   }
   if (chat.partnerOnline == null) return "";
-  // Время последнего входа может не прийти (старый бэкенд или скрыто) - тогда просто "не в сети"
-  const lastSeen = formatLastSeen(chat.partnerLastSeenAt) || "не в сети";
-  return chat.partnerOnline ? "" : lastSeen;
+  if (chat.partnerOnline) return "В сети";
+  return formatLastSeen(chat.partnerLastSeenAt) || "не в сети";
 });
 
 const openHeaderInfo = () => {
   const chat = selectedChat.value;
   if (!chat || chat.saved) return;
   if (chat.group) isGroupInfoOpen.value = true;
-  else isProfileOpen.value = true;
+  else profileMode.value = "partner";
 };
 
 const formatTime = formatClock;
@@ -444,6 +563,14 @@ const submitEdit = async () => {
     toast.add({ title: "Не удалось изменить сообщение", description: e instanceof Error ? e.message : String(e), color: "error" });
   }
 };
+
+async function sendVoiceMessage(file: File) {
+  const reply = replyDraft.value;
+  const chatId = await ensureChatReady();
+  const uploaded = await uploadVoice<ChatAttachment>(`/chats/${chatId}/voice`, file);
+  await sendMessage("", uploaded, { replyToId: reply?.message.id, quoteText: reply?.quote }, chatId);
+  if (selectedChat.value?.chatId === chatId && replyDraft.value === reply) replyDraft.value = null;
+}
 
 const submitMessage = async () => {
   if (isUploading.value) return;
@@ -495,6 +622,9 @@ watch(
     editingMessage.value = null;
     replyDraft.value = null;
     selectionDraft.value = null;
+    quoteMessage.value = null;
+    profileOpen.value = false;
+    profileRequest++;
     clearAttachment();
     if (chat) void markChatRead();
   },
@@ -503,7 +633,7 @@ watch(
 </script>
 
 <template>
-  <div class="relative flex h-full flex-col overflow-hidden rounded-xl bg-cover bg-center" :style="chatBackgroundStyle">
+  <div ref="dialogEl" class="relative flex h-full flex-col overflow-hidden rounded-xl bg-cover bg-center" :style="chatBackgroundStyle">
     <div class="ft-chat-head shrink-0">
       <div class="flex items-center gap-2.5 px-3 py-2">
         <UButton
@@ -517,7 +647,7 @@ watch(
         />
         <div v-if="selectedChat" class="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div
-            class="min-w-0 cursor-pointer rounded-lg transition hover:bg-[var(--paper-4)]"
+            class="min-w-0 cursor-pointer rounded-lg"
             role="button"
             tabindex="0"
             title="Открыть профиль собеседника"
@@ -526,18 +656,27 @@ watch(
           >
             <UUser
               :name="selectedChat.username"
-              :description="headerDescription"
+              :ui="{ wrapper: 'min-w-0', name: 'truncate' }"
               :avatar="selectedChat.saved
                 ? { icon: 'i-lucide-bookmark', class: 'bg-[var(--accent-soft)] text-[var(--accent)]' }
                 : selectedChat.group && !selectedChat.avatar
                   ? { icon: 'i-lucide-users', class: 'bg-[var(--paper-4)] text-[var(--ink-2)]' }
                   : { src: selectedChat.avatar || '/ava.jpg' }"
               size="xl"
-            />
-            <div v-if="!selectedChat.group && !selectedChat.saved && selectedChat.partnerOnline" class="pl-[3.25rem] text-xs text-[var(--accent)]">В сети</div>
-            <div v-if="selectedChat.partnerStatusText" class="truncate pl-[3.25rem] text-xs italic text-[var(--accent)]">
-              {{ selectedChat.partnerStatusText }}
-            </div>
+            >
+              <template v-if="headerDescription || selectedChat.partnerStatusText" #description>
+                <span class="flex min-w-0 items-baseline gap-1.5">
+                  <span v-if="headerDescription" class="max-w-full shrink-0 truncate"
+                        :class="{ 'text-xs text-[var(--accent)]': !selectedChat.saved && !selectedChat.group && selectedChat.partnerOnline }">
+                    {{ headerDescription }}
+                  </span>
+                  <span v-if="headerDescription && selectedChat.partnerStatusText" class="shrink-0 text-xs text-[var(--ink-2)]" aria-hidden="true">·</span>
+                  <span v-if="selectedChat.partnerStatusText" class="min-w-0 whitespace-normal text-xs leading-4 italic text-[var(--accent)] [overflow-wrap:anywhere]">
+                    {{ selectedChat.partnerStatusText }}
+                  </span>
+                </span>
+              </template>
+            </UUser>
           </div>
           <div class="flex items-center gap-2">
             <UButton
@@ -683,7 +822,7 @@ watch(
                     isMine(msg.senderId)
                       ? 'message-bubble--mine'
                       : 'message-bubble--theirs',
-                    msg.attachmentType === 'IMAGE' ? 'message-bubble--image' : msg.attachmentUrl && !msg.content && !msg.reply && !msg.forwardAuthor ? 'message-bubble--media' : '',
+                    msg.attachmentType === 'IMAGE' ? 'message-bubble--image' : msg.attachmentType === 'VIDEO' && msg.attachmentUrl && !msg.content && !msg.reply && !msg.forwardAuthor ? 'message-bubble--media' : '',
                     highlightedMessageId === msg.id ? 'ring-2 ring-[var(--accent)]' : ''
                   ]"
                 >
@@ -693,7 +832,12 @@ watch(
                   >
                     {{ senderLabel(msg.senderId) }}
                   </div>
-                  <div v-if="msg.forwardAuthor" class="forward-label"><UIcon name="i-lucide-forward" /> Переслано от {{ msg.forwardAuthor }}</div>
+                  <div v-if="msg.forwardAuthor" class="forward-label">
+                    <UIcon name="i-lucide-forward" /> Переслано от
+                    <button v-if="msg.forwardProfile" type="button" class="cursor-pointer rounded-sm hover:underline focus-visible:underline"
+                            @click="showForwardProfile(msg)">{{ msg.forwardAuthor }}</button>
+                    <span v-else>{{ msg.forwardAuthor }}</span>
+                  </div>
                   <button v-if="msg.reply" class="reply-preview" type="button" :disabled="msg.reply.unavailable" @click="jumpToMessage(msg.reply.messageId)">
                     <strong>{{ msg.reply.author || 'Исходное сообщение' }} <span v-if="msg.reply.quote">❞</span></strong>
                     <span>{{ msg.reply.text }}</span>
@@ -719,6 +863,7 @@ watch(
                     preload="metadata"
                     class="mb-1 max-h-72 max-w-full rounded-lg"
                   />
+                  <ChatVoiceMessage v-else-if="msg.attachmentUrl && msg.attachmentType === 'AUDIO'" :url="msg.attachmentUrl" class="my-1" />
                   <span
                     v-if="msg.content"
                     class="msg-text whitespace-pre-wrap text-[var(--ink-1)] [overflow-wrap:anywhere]"
@@ -726,7 +871,7 @@ watch(
                   >
                     {{ msg.content }}
                   </span>
-                  <span class="message-meta ml-2 inline-flex items-center gap-1 whitespace-nowrap align-baseline text-[10.5px] text-[var(--ink-2)]" :class="{ 'message-meta--media': msg.attachmentUrl && !msg.content && !msg.reply && !msg.forwardAuthor }">
+                  <span class="message-meta ml-2 inline-flex items-center gap-1 whitespace-nowrap align-baseline text-[10.5px] text-[var(--ink-2)]" :class="{ 'message-meta--media': (msg.attachmentType === 'IMAGE' || msg.attachmentType === 'VIDEO') && msg.attachmentUrl && !msg.content && !msg.reply && !msg.forwardAuthor }">
                     <span v-if="msg.edited" class="italic">изменено</span>
                     <span>{{ formatTime(msg.timestamp) }}</span>
                     <UIcon
@@ -768,6 +913,7 @@ watch(
         <div v-if="replyDraft" class="reply-draft">
           <UIcon name="i-lucide-reply" class="shrink-0 text-[var(--accent)]" />
           <div class="min-w-0 flex-1"><strong>{{ replyDraft.quote ? 'Цитата' : 'Ответ' }} · {{ senderLabel(replyDraft.message.senderId) }}</strong><p class="truncate">{{ replyDraft.quote || shortMessage(replyDraft.message) }}</p></div>
+          <UButton v-if="replyDraft.message.content?.trim()" icon="i-lucide-quote" variant="ghost" aria-label="Выбрать фрагмент" title="Выбрать фрагмент" @click="openQuoteEditor(replyDraft.message)" />
           <UButton icon="i-lucide-x" variant="ghost" aria-label="Отменить ответ" @click="replyDraft = null" />
         </div>
         <div v-if="editingMessage" class="flex items-center gap-2 rounded-lg border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs text-[var(--accent)]">
@@ -798,64 +944,22 @@ watch(
             @click="clearAttachment"
           />
         </div>
-        <ChatMessageComposer v-model="messageText" accept="image/*,video/*" :busy="isUploading" :editing="!!editingMessage" :has-attachment="!!attachment || !!editingMessage?.attachmentUrl" @file="onFilePicked" @submit="submitMessage" />
+        <ChatMessageComposer :key="selectedChat?.partnerId" v-model="messageText" :send-voice="sendVoiceMessage" accept="image/*,video/*" :busy="isUploading" :editing="!!editingMessage" :has-attachment="!!attachment || !!editingMessage?.attachmentUrl" @file="onFilePicked" @submit="submitMessage" />
       </form>
     </div>
 
-    <!-- Размер окна фиксирован: при переключении вкладок оно не должно менять высоту -->
-    <UModal
-      v-model:open="isProfileOpen"
-      title="Профиль"
-      :ui="{ content: 'w-[min(92vw,460px)] max-h-[min(800px,90dvh)] overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--paper-1)] sm:max-w-[460px]' }"
-    >
-      <template #content>
-        <div v-if="selectedChat" class="relative overflow-y-auto p-6">
-          <UButton class="absolute right-3 top-3" icon="i-lucide-x" color="neutral" variant="ghost" aria-label="Закрыть профиль" @click="isProfileOpen = false" />
-          <div class="flex flex-col items-center gap-2">
-            <button
-              type="button"
-              class="rounded-full"
-              aria-label="Открыть аватарку на весь экран"
-              @click="isAvatarZoomed = true"
-            >
-              <img
-                :src="selectedChat.avatar || '/ava.jpg'"
-                class="h-[124px] w-[124px] rounded-full object-cover"
-                :alt="selectedChat.username"
-              >
-            </button>
-            <div class="text-center">
-              <div class="text-xl font-semibold">
-                {{ selectedChat.username }}
-              </div>
-              <div v-if="partnerOnlineText" class="mt-1 flex items-center justify-center gap-2 text-sm">
-                <span
-                  class="inline-block h-2.5 w-2.5 rounded-full"
-                  :class="selectedChat.partnerOnline ? 'bg-[var(--accent)]' : 'bg-[var(--ink-3)]'"
-                />
-                <span :class="selectedChat.partnerOnline ? 'text-[var(--accent)]' : 'text-[var(--ink-2)]'">{{ partnerOnlineText }}</span>
-              </div>
-            </div>
-          </div>
-          <div class="mt-5 grid grid-cols-3 gap-2">
-            <button type="button" class="profile-action" @click="isProfileOpen = false"><UIcon name="i-lucide-message-square" class="h-[18px] w-[18px]" /><span>Написать</span></button>
-            <button type="button" class="profile-action" :disabled="!selectedChat.chatId || selectedChat.blockedByMe || selectedChat.blockedByPartner || startingCall" @click="isProfileOpen = false; callSelectedChat()"><UIcon name="i-lucide-phone" class="h-[18px] w-[18px]" /><span>Позвонить</span></button>
-            <button type="button" class="profile-action" @click="isProfileOpen = false; isSearchOpen = true"><UIcon name="i-lucide-search" class="h-[18px] w-[18px]" /><span>Поиск</span></button>
-          </div>
-          <div class="mt-5 space-y-4 text-sm">
-            <div v-if="selectedChat.partnerStatusText"><p class="whitespace-pre-wrap break-words">{{ selectedChat.partnerStatusText }}</p><p class="mt-1 text-xs text-[var(--ink-3)]">Статус</p></div>
-            <div><p class="whitespace-pre-wrap break-words" :class="!selectedChat.partnerBio && 'text-[var(--ink-3)]'">{{ selectedChat.partnerBio || 'Пока ничего не написано' }}</p><p class="mt-1 text-xs text-[var(--ink-3)]">О себе</p></div>
-            <div v-if="selectedChat.userTag"><p>@{{ selectedChat.userTag.replace(/^@/, '') }}</p><p class="mt-1 text-xs text-[var(--ink-3)]">Имя пользователя</p></div>
-          </div>
-          <ChatMediaTabs
-            v-if="selectedChat.chatId"
-            :chat-id="selectedChat.chatId"
-            profile
-            class="mt-6"
-          />
-        </div>
-      </template>
-    </UModal>
+    <UserProfileModal
+      v-model:open="profileOpen"
+      :profile="profile"
+      :chat-id="profileChat?.chatId"
+      :loading="profileMode === 'forward' && profileLoading"
+      :error="profileMode === 'forward' ? profileError : undefined"
+      :own-profile="profileIsSelf"
+      :call-disabled="startingCall || profileChat?.blockedByMe || profileChat?.blockedByPartner"
+      @message="messageProfile"
+      @call="callProfile"
+      @search="searchProfileChat"
+    />
 
     <UModal v-model:open="isDeleteForAllOpen" title="Удалить сообщение?">
       <template #content>
@@ -879,23 +983,34 @@ watch(
 
     <MediaViewer :item="viewingMedia" @close="viewingMedia = null" />
 
-    <div
-      v-if="isAvatarZoomed && selectedChat"
-      class="fixed inset-0 z-[100] flex cursor-zoom-out items-center justify-center bg-black/90 p-4"
-      @click="isAvatarZoomed = false"
-    >
-      <img
-        :src="selectedChat.avatar || '/ava.jpg'"
-        class="max-h-full max-w-full rounded-lg object-contain"
-        alt="avatar"
-      >
-    </div>
+  <UModal :open="!!quoteMessage" title="Ответить цитатой" @update:open="value => { if (!value) quoteMessage = null }">
+    <template #body>
+      <div v-if="quoteMessage" class="space-y-3">
+        <p class="text-sm text-[var(--ink-2)]">Выдели фрагмент текста для цитаты.</p>
+        <div class="max-h-[45dvh] overflow-y-auto rounded-xl bg-[var(--bubble-in)] p-3">
+          <strong class="text-sm text-[var(--accent)]">{{ senderLabel(quoteMessage.senderId) }}</strong>
+          <p ref="quoteTextEl" class="mt-1 cursor-text select-text whitespace-pre-wrap [overflow-wrap:anywhere]">{{ quoteMessage.content }}</p>
+        </div>
+        <p v-if="quoteSelection.length > 1000" role="alert" class="text-sm text-[var(--err)]">Выдели до 1000 символов.</p>
+        <UButton v-if="quoteMessage.id" icon="i-lucide-arrow-up-right" label="Показать в чате" color="neutral" variant="ghost"
+                 @click="jumpToMessage(quoteMessage.id!); quoteMessage = null" />
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full flex-wrap justify-end gap-2">
+        <UButton label="Отмена" color="neutral" variant="ghost" @click="quoteMessage = null" />
+        <UButton label="Цитировать выделенное" :disabled="!quoteSelection || quoteSelection.length > 1000" @click="confirmQuote" />
+      </div>
+    </template>
+  </UModal>
+
   <UModal :open="!!originalMessage" title="Исходное сообщение" @update:open="value => { if (!value) originalMessage = null }">
     <template #body><div v-if="originalMessage" class="flex flex-col gap-3">
       <strong class="text-[var(--accent)]">{{ senderLabel(originalMessage.senderId) }}</strong>
       <p class="whitespace-pre-wrap break-words text-sm">{{ originalMessage.content }}</p>
       <img v-if="originalMessage.attachmentType === 'IMAGE'" :src="mediaUrl(originalMessage.attachmentUrl) || ''" alt="Вложение" class="max-h-80 object-contain">
       <video v-if="originalMessage.attachmentType === 'VIDEO'" :src="mediaUrl(originalMessage.attachmentUrl) || ''" controls class="max-h-80" />
+      <ChatVoiceMessage v-if="originalMessage.attachmentType === 'AUDIO' && originalMessage.attachmentUrl" :url="originalMessage.attachmentUrl" />
       <span class="text-xs text-[var(--ink-2)]">{{ dayLabel(originalMessage.createdAt) }} · {{ formatTime(originalMessage.createdAt) }}</span>
     </div></template>
   </UModal>
@@ -957,7 +1072,4 @@ watch(
 .forward-target { display:flex; align-items:center; gap:10px; width:100%; padding:10px; border-radius:8px; text-align:left; }
 .forward-target:hover { background:var(--accent-soft); }
 .forward-target:disabled { opacity:.5; }
-.profile-action { display: flex; min-height: 58px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: calc(var(--ui-radius) * 1.25); background: var(--paper-4); color: var(--ink-1); font-size: 11.5px; }
-.profile-action:hover { background: var(--accent-soft); }
-.profile-action:disabled { opacity: .45; cursor: not-allowed; }
 </style>

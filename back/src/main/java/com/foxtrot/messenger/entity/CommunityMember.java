@@ -16,4 +16,10 @@ public class CommunityMember {
     public void setUserId(UUID value) { userId = value; }
     public String getRole() { return role; }
     public void setRole(String value) { role = value; }
+
+    @Column(name = "notifications_muted")
+    private Boolean notificationsMuted;
+
+    public boolean isNotificationsMuted() { return Boolean.TRUE.equals(notificationsMuted); }
+    public void setNotificationsMuted(boolean muted) { notificationsMuted = muted; }
 }

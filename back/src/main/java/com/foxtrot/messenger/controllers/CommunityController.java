@@ -49,6 +49,43 @@ public class CommunityController {
     public record MuteRequest(boolean muted) {}
     public record UpdateCommunity(@NotBlank @Size(max = 100) String name) {}
 
+    @GetMapping("/muted")
+    public List<UUID> mutedCommunities(@AuthenticationPrincipal UserPrincipal user) {
+        return members.findByUserId(user.getId()).stream()
+                .filter(CommunityMember::isNotificationsMuted)
+                .map(CommunityMember::getCommunityId).toList();
+    }
+
+    @PutMapping("/{id}/mute")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void muteCommunity(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+            @RequestBody MuteRequest request) {
+        CommunityMember member = requireMember(id, user.getId());
+        member.setNotificationsMuted(request.muted());
+        members.save(member);
+    }
+
+    @PostMapping("/{id}/channels/{channelId}/cover")
+    public CommunityChannel setChannelCover(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+            @PathVariable UUID channelId, @RequestParam("file") MultipartFile file) {
+        return updateChannelCover(id, channelId, user.getId(), file);
+    }
+
+    @DeleteMapping("/{id}/channels/{channelId}/cover")
+    public CommunityChannel resetChannelCover(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+            @PathVariable UUID channelId) {
+        return updateChannelCover(id, channelId, user.getId(), null);
+    }
+
+    private CommunityChannel updateChannelCover(UUID id, UUID channelId, UUID userId, MultipartFile file) {
+        requireAdmin(id, userId);
+        CommunityChannel channel = channels.findById(channelId)
+                .filter(item -> item.getCommunityId().equals(id) && !item.isPlatformBlocked())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        channel.setCoverUrl(file == null ? null : files.store(file));
+        return channels.save(channel);
+    }
+
     @GetMapping("/channel-status")
     public List<ChannelStatus> channelStatus(@AuthenticationPrincipal UserPrincipal user) {
         return jdbc.query("""
@@ -209,6 +246,27 @@ public class CommunityController {
         message.setAttachmentUrl(stored.url()); message.setAttachmentType(stored.type()); message.setAttachmentName(file.getOriginalFilename());
         return messages.save(message);
     }
+    @PostMapping(value = "/{id}/channels/{channelId}/messages/voice", consumes = {"audio/webm", "audio/ogg", "audio/mp4"})
+    @ResponseStatus(HttpStatus.CREATED)
+    public CommunityMessage sendVoice(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+            @PathVariable UUID channelId, jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        requireTextChannel(id, channelId, user.getId());
+        var stored = files.storeVoice(request);
+        CommunityMessage message = new CommunityMessage();
+        message.setChannelId(channelId);
+        message.setSenderId(user.getId());
+        message.setContent("");
+        message.setCreatedAt(Instant.now());
+        message.setAttachmentUrl(stored.url());
+        message.setAttachmentType(stored.type());
+        try {
+            return messages.save(message);
+        } catch (RuntimeException e) {
+            files.deleteAttachments(List.of(stored.url()));
+            throw e;
+        }
+    }
+
     private void requireTextChannel(UUID communityId, UUID channelId, UUID userId) {
         requireMember(communityId, userId);
         CommunityChannel channel = channels.findById(channelId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

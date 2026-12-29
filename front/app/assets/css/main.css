@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
 .ft-admin-glass {
   background: color-mix(in srgb, var(--paper-3) 78%, transparent);
   border: 1px solid color-mix(in srgb, var(--rule-strong) 70%, transparent);
@@ -15,7 +29,7 @@
    ============================================================ */
 
 @theme static {
-  --font-sans: 'Golos Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: var(--ft-custom-font, 'Golos Text'), system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Синий акцент (primary) */
   --color-cobalt-50: #eef4fa;
@@ -265,12 +279,12 @@ body {
 }
 
 .ft-panel-sidebar {
-  background: rgba(247, 248, 250, 0.70);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background: rgba(247, 248, 250, var(--ft-panel-opacity, .70));
+  backdrop-filter: blur(13px) saturate(140%);
+  -webkit-backdrop-filter: blur(13px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 12px 32px rgba(0,0,0,.08);
 }
-.dark .ft-panel-sidebar { background: rgba(26, 29, 34, 0.72); }
+.dark .ft-panel-sidebar { background: rgba(26, 29, 34, var(--ft-panel-opacity, .72)); }
 
 .ft-surface {
   background-color: var(--paper-3);
@@ -291,6 +305,7 @@ body {
 .ft-chat-item-active .ft-chat-author { color: var(--selection-on); }
 .ft-chat-author { color: var(--chat-strong); font-weight: 600; }
 .ft-chat-item-active .ft-chat-badge { background: var(--selection-badge); color: var(--selection-on); }
+.badge-muted, .ft-chat-item-active .ft-chat-badge.badge-muted { background: var(--paper-4); color: var(--ink-2); }
 .ft-chat-item-active .ticks { color: var(--selection-on); }
 .ft-chat-item-active .presence { border-color: var(--selection-bg); }
 
@@ -305,17 +320,17 @@ body {
 
 /* Шапка диалога поверх обоев: лёгкий тон для читаемости, без «плашки» */
 .ft-chat-head {
-  background: rgba(247, 248, 250, 0.72);
+  background: rgba(247, 248, 250, var(--ft-panel-opacity, .72));
   border-radius: calc(var(--ui-radius) * 2.25);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
 }
-.dark .ft-chat-head { background: rgba(26, 29, 34, 0.72); }
+.dark .ft-chat-head { background: rgba(26, 29, 34, var(--ft-panel-opacity, .72)); }
 .ft-composer-input {
   min-height: 42px;
   padding-inline: 16px;
-  background: rgba(239, 243, 251, .62) !important;
+  background: rgba(239, 243, 251, var(--ft-panel-opacity, .62)) !important;
   border: 1px solid rgba(255, 255, 255, .28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15);
   backdrop-filter: blur(20px) saturate(150%);
@@ -346,23 +361,16 @@ body {
 }
 .composer-send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-hover) 88%, transparent) !important; }
 .dark .ft-composer-input {
-  background: rgba(24, 34, 52, .72) !important;
+  background: rgba(24, 34, 52, var(--ft-panel-opacity, .72)) !important;
   border-color: rgba(200, 215, 245, .16);
 }
 .ft-wallpaper { position: relative; isolation: isolate; }
-.ft-wallpaper[data-wallpaper="liquid"]::before,
-.ft-wallpaper[data-wallpaper="wave"]::before {
+.ft-wallpaper[data-wallpaper="liquid"]::before {
   content: ""; position: fixed; z-index: -1; pointer-events: none;
   width: min(66vw, 800px); aspect-ratio: 1; top: 50%; left: 63%;
   transform: translate(-50%, -50%);
 }
 .ft-wallpaper[data-wallpaper="liquid"]::before { background: url('/wallpapers/liquid-wave.svg') center / contain no-repeat; }
-.ft-wallpaper[data-wallpaper="wave"]::before {
-  border: 3px solid rgba(145, 129, 240, .55);
-  border-radius: 48% 52% 44% 56% / 50% 43% 57% 50%;
-  animation: ft-wave 18s ease-in-out infinite alternate;
-}
-@keyframes ft-wave { to { border-radius: 57% 43% 53% 47% / 43% 57% 43% 57%; transform: translate(-50%, -50%) rotate(28deg); } }
 
 .dark .ft-canvas {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.03'/></svg>");

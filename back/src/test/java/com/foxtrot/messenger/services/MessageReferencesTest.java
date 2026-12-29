@@ -97,8 +97,39 @@ class MessageReferencesTest {
     }
     @Test void canHideForwardAuthor() {
         writable(); visibleSource(); persist(); source.setForwardAuthor("Алиса"); request.setForwardMessageId(sourceId); request.setHideForwardAuthor(true);
-        assertThat(service.processMessage(request,user).getForwardAuthor()).isNull();
+        var result = service.processMessage(request,user);
+        assertThat(result.getForwardAuthor()).isNull();
+        assertThat(result.isForwardProfile()).isFalse();
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(chatMessageRepository).save(saved.capture());
+        assertThat(saved.getValue().getForwardAuthorId()).isNull();
     }
+    @Test void forwardUsesTheSourceAuthorIdAndResolvesTheCurrentProfile() {
+        writable(); visibleSource(); persist();
+        User person = new User();
+        ReflectionTestUtils.setField(person, "id", user);
+        person.setUsername("Старое имя");
+        when(userRepository.findById(user)).thenReturn(Optional.of(person));
+        request.setForwardMessageId(sourceId);
+        assertThat(service.processMessage(request, user).isForwardProfile()).isTrue();
+        ArgumentCaptor<Message> saved = ArgumentCaptor.forClass(Message.class);
+        verify(chatMessageRepository).save(saved.capture());
+        Message forward = saved.getValue();
+        assertThat(forward.getForwardAuthorId()).isEqualTo(user);
+        person.setUsername("Новое имя");
+        when(messageRepository.findById(forward.getId())).thenReturn(Optional.of(forward));
+        assertThat(service.getForwardAuthorProfile(chat, forward.getId(), user).username()).isEqualTo("Новое имя");
+    }
+
+    @Test void legacyForwardNameDoesNotGrantProfileAccess() {
+        visibleSource();
+        when(chatMemberRepository.findByChatIdAndUserId(chat,user)).thenReturn(Optional.of(new ChatMember()));
+        source.setForwardAuthor("Пользователь");
+        assertThatThrownBy(() -> service.getForwardAuthorProfile(chat, sourceId, user))
+                .isInstanceOf(com.foxtrot.messenger.exception.custom.EntityNotFoundException.class);
+        verifyNoInteractions(userRepository);
+    }
+
     @Test void deletedOriginalDoesNotExposeQuote() {
         Message reply = new Message(); ReflectionTestUtils.setField(reply,"id",UUID.randomUUID()); reply.setChatId(chat); reply.setSenderId(user);
         reply.setContent("Ответ".getBytes(StandardCharsets.UTF_8)); reply.setReplyToId(sourceId); reply.setQuoteText("мир");

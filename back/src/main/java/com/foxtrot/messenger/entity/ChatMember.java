@@ -56,4 +56,10 @@ public class ChatMember {
     @Column(name = "left_at")
     private Instant leftAt;
 
+
+    @Column(name = "notifications_muted")
+    private Boolean notificationsMuted;
+
+    public boolean isNotificationsMuted() { return Boolean.TRUE.equals(notificationsMuted); }
+    public void setNotificationsMuted(boolean muted) { notificationsMuted = muted; }
 }

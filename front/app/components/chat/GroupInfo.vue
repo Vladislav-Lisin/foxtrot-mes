@@ -14,6 +14,7 @@ const {
   removeMemberFromGroup,
   setMemberAdmin,
   changeGroupAvatar,
+  changeGroupCover,
   resetGroupAvatar,
   createInvite,
 } = useChats();
@@ -23,6 +24,8 @@ const toast = useToast();
 const tag = ref("");
 const busy = ref(false);
 const isAddOpen = ref(false);
+const crop = shallowRef<{ file: File; chat: ChatPreviewUI; wide: boolean } | null>(null);
+const coverInput = ref<HTMLInputElement | null>(null);
 const avatarInput = ref<HTMLInputElement | null>(null);
 
 const normalizeId = (raw: unknown) =>
@@ -128,15 +131,21 @@ const toggleAdmin = (m: GroupMemberUI, admin: boolean) => {
   }, "Не удалось изменить права");
 };
 
-const onAvatarPicked = (event: Event) => {
+const pickImage = (event: Event, wide: boolean) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   const chat = selectedChat.value;
   if (!file || !chat) return;
-  run(async () => {
-    await changeGroupAvatar(chat, file);
-  }, "Не удалось поменять фото группы");
+  crop.value = { file, chat, wide };
+};
+
+const saveCrop = (file: File) => {
+  const pending = crop.value;
+  crop.value = null;
+  if (!pending) return;
+  if (pending.wide) void run(() => changeGroupCover(pending.chat, file), "Не удалось изменить обложку");
+  else void run(() => changeGroupAvatar(pending.chat, file), "Не удалось поменять фото группы");
 };
 
 const removeAvatar = () => {
@@ -167,6 +176,13 @@ const leave = async () => {
 
 <template>
   <div v-if="selectedChat" class="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto p-6">
+    <ImageCrop :file="crop?.file ?? null" :wide="crop?.wide" @close="crop = null" @crop="saveCrop" />
+    <img v-if="selectedChat.groupCoverUrl" :src="selectedChat.groupCoverUrl" class="aspect-video w-full rounded-xl object-cover" alt="Обложка группы">
+    <div v-if="isAdmin" class="flex flex-wrap justify-center gap-2">
+      <input ref="coverInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" @change="pickImage($event, true)">
+      <UButton label="Изменить обложку" icon="i-lucide-image-plus" color="neutral" variant="soft" :disabled="busy" @click="coverInput?.click()" />
+      <UButton v-if="selectedChat.groupCoverUrl" label="Удалить обложку" color="neutral" variant="ghost" :disabled="busy" @click="run(() => changeGroupCover(selectedChat!), 'Не удалось удалить обложку')" />
+    </div>
     <div class="flex shrink-0 flex-col items-center gap-2">
       <div class="relative">
         <img
@@ -183,7 +199,7 @@ const leave = async () => {
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif"
           class="hidden"
-          @change="onAvatarPicked"
+          @change="pickImage($event, false)"
         >
         <UDropdownMenu v-if="isAdmin" :items="avatarMenu">
           <UButton

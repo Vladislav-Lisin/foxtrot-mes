@@ -24,7 +24,7 @@ class FileStorageServiceTest {
     @BeforeEach
     void setUp() {
         // порог 0 МБ - любое видео считаем "большим" и пробуем перекодировать
-        service = new FileStorageService(uploadsDir.toString(), 0);
+        service = new FileStorageService(uploadsDir.toString(), 0, new VoiceMessageStorage(uploadsDir.toString(), ""));
     }
 
     @Test

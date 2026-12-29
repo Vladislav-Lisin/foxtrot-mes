@@ -348,3 +348,26 @@ export const getChatMessage = async (chatId: string, messageId: string) => {
   if (!response.ok) throw new Error(await extractErrorMessage(response, "Исходное сообщение недоступно"));
   return await response.json() as import("~/types/chat").ChatHistoryMessage;
 };
+
+export async function setChatMuted(chatId: string, muted: boolean) {
+  const response = await secureFetch(`${apiBase()}/chats/${chatId}/mute`, {
+    method: "PUT", body: JSON.stringify({ muted }),
+  });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось изменить звук уведомлений"));
+}
+
+export async function setGroupCover(chatId: string, file?: File) {
+  const body = file ? new FormData() : undefined;
+  if (file && body) body.append("file", file);
+  const response = await secureFetch(`${apiBase()}/chats/${chatId}/cover`, {
+    method: file ? "POST" : "DELETE", body,
+  });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось сохранить обложку"));
+  return file ? (await response.json() as { url: string }).url : null;
+}
+
+export async function getForwardAuthor(chatId: string, messageId: string) {
+  const response = await secureFetch(`${apiBase()}/chats/${chatId}/messages/${messageId}/forward-author`);
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Профиль автора недоступен"));
+  return await response.json() as import("~/types/chat").UserResponse;
+}

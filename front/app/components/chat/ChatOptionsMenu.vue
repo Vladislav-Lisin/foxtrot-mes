@@ -7,7 +7,7 @@ const emit = defineEmits<{
   openGroupInfo: []
 }>();
 
-const { selectedChat, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone, togglePin, leaveGroup } = useChats();
+const { selectedChat, blockPartner, unblockPartner, deleteChatForMe, deleteChatForEveryone, togglePin, toggleChatMute, leaveGroup } = useChats();
 const { user, setUser } = useUserState();
 const { wallpaper, selectWallpaper } = useWallpaper();
 const toast = useToast();
@@ -147,6 +147,11 @@ const menuItems = computed(() => {
           onSelect: handleTogglePin,
         }]
       : []),
+    ...(chat?.chatId && !chat.saved && !chat.leftGroup ? [{
+      label: chat.notificationsMuted ? "Включить звук уведомлений" : "Выключить звук уведомлений",
+      icon: chat.notificationsMuted ? "i-lucide-bell" : "i-lucide-bell-off",
+      onSelect: () => toggleChatMute(chat).catch(() => toast.add({ title: "Не удалось изменить звук уведомлений", color: "error" })),
+    }] : []),
     { label: "Сменить фон приложения", icon: "i-lucide-image", onSelect: triggerBackgroundPicker },
     ...(wallpaper.value === "custom"
       ? [{ label: "Сбросить фон приложения", icon: "i-lucide-image-off", onSelect: handleResetBackground }]

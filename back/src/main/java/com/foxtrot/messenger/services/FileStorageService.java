@@ -46,7 +46,7 @@ public class FileStorageService {
 
     // Путь принимаем только в таком виде: никаких подкаталогов и "..", только наши UUID-имена.
     private static final Pattern ATTACHMENT_URL = Pattern.compile(
-            "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp|gif|mp4|webm|mov)$");
+            "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp|gif|mp4|webm|mov|vwebm|vogg|vmp4)$");
     private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "webm", "mov");
     private static final Map<String, String> DOCUMENT_TYPES = Map.of(
             "application/pdf", ".pdf", "text/plain", ".txt",
@@ -60,11 +60,13 @@ public class FileStorageService {
     public record StoredAttachment(String url, String type) {}
 
     private final Path uploadsDir;
+    private final VoiceMessageStorage voices;
     // Видео крупнее этого порога перекодируется ffmpeg (см. compressVideo)
     private final long compressThresholdBytes;
 
     public FileStorageService(@Value("${app.uploads.dir:./uploads}") String uploadsDir,
-                              @Value("${app.media.video-compress-threshold-mb:15}") long compressThresholdMb) {
+                              @Value("${app.media.video-compress-threshold-mb:15}") long compressThresholdMb, VoiceMessageStorage voices) {
+        this.voices = voices;
         this.uploadsDir = Path.of(uploadsDir).toAbsolutePath().normalize();
         this.compressThresholdBytes = compressThresholdMb * 1024 * 1024;
         try {
@@ -102,12 +104,17 @@ public class FileStorageService {
         return new StoredAttachment(save(file, extension), "IMAGE");
     }
 
+    public StoredAttachment storeVoice(jakarta.servlet.http.HttpServletRequest request) throws IOException {
+        return voices.store(request.getInputStream(), request.getContentType());
+    }
+
     /** Проверяет путь вложения из сообщения и возвращает его тип (IMAGE или VIDEO). */
     public String attachmentTypeOf(String url) {
         Matcher matcher = ATTACHMENT_URL.matcher(url);
         if (!matcher.matches()) {
             throw new IllegalArgumentException("Некорректный путь вложения");
         }
+        if (VoiceMessageStorage.contentType(url) != null) return "AUDIO";
         return VIDEO_EXTENSIONS.contains(matcher.group(1)) ? "VIDEO" : "IMAGE";
     }
 
@@ -128,7 +135,9 @@ public class FileStorageService {
     /** Copies an authorized message attachment so deletion of the source cannot break a forward. */
     public String copyAttachment(String url) {
         if (!ATTACHMENT_URL.matcher(url).matches()) throw new IllegalArgumentException("Недоступное вложение");
-        Path source = uploadsDir.resolve(url.substring(UPLOADS_PREFIX.length())).normalize();
+        String name = url.substring(UPLOADS_PREFIX.length());
+        if (VoiceMessageStorage.contentType(name) != null) return voices.copy(name);
+        Path source = uploadsDir.resolve(name).normalize();
         String extension = url.substring(url.lastIndexOf('.'));
         Path target = uploadsDir.resolve(UUID.randomUUID() + extension);
         try { Files.copy(source, target); }

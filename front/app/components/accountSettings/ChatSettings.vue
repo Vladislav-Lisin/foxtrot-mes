@@ -2,12 +2,27 @@
 import { uploadDefaultChatBackground, resetDefaultChatBackground } from "~/api/settings";
 import { apiBase } from "~/api/apiBase";
 import { useUserState } from "~/composables/userState";
+import { JETBRAINS_MONO } from "~/composables/useCustomFonts";
+import { MAX_PANEL_TRANSPARENCY } from "~/composables/usePanelTransparency";
 import { FONT_SCALES, useFontScale } from "~/composables/fontScale";
 import { ACCENTS, useAccent } from "~/composables/useAccent";
 import { WALLPAPERS, useWallpaper } from "~/composables/useWallpaper";
 
 const { radius, setRadius } = useCornerRadius();
+const { transparency, setTransparency } = usePanelTransparency();
 const { scale, setFontScale } = useFontScale();
+const { fonts, selected: selectedFont, busy: fontBusy, error: fontError, addFont, selectFont, removeFont } = useCustomFonts();
+const fontInput = ref<HTMLInputElement | null>(null);
+const fontChoice = computed({
+  get: () => selectedFont.value,
+  set: (id: string) => { void selectFont(id); },
+});
+function pickFont(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (file) void addFont(file);
+}
 const { accent, setAccent } = useAccent();
 const { wallpaper, background, selectWallpaper } = useWallpaper();
 
@@ -84,6 +99,18 @@ const handleReset = async () => {
       </div>
     </section>
     <section>
+      <div class="flex items-center justify-between gap-2">
+        <h3><label for="transparency-setting">Прозрачность интерфейса</label></h3>
+        <output for="transparency-setting" class="text-sm tabular-nums text-[var(--ink-2)]">{{ transparency }}%</output>
+      </div>
+      <input id="transparency-setting" class="w-full cursor-pointer" type="range"
+             :style="{ '--progress': (transparency / MAX_PANEL_TRANSPARENCY * 100) + '%' }"
+             min="0" :max="MAX_PANEL_TRANSPARENCY" step="1" :value="transparency"
+             :aria-valuetext="transparency + '% прозрачности'"
+             @input="setTransparency(($event.target as HTMLInputElement).valueAsNumber)">
+      <p class="text-sm text-[var(--ink-2)]">Фон боковых панелей, шапки чата и поля ввода.</p>
+    </section>
+    <section>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3>Фон для всех чатов</h3>
         <div class="flex flex-wrap items-center gap-2">
@@ -105,6 +132,23 @@ const handleReset = async () => {
       </div>
       <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" @change="onPicked">
       <p v-if="errorMessage" class="text-sm text-[var(--err)]">{{ errorMessage }}</p>
+    </section>
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3>Шрифт интерфейса</h3>
+        <UButton label="Добавить шрифт" icon="i-lucide-upload" color="neutral" variant="soft" :loading="fontBusy" @click="fontInput?.click()" />
+      </div>
+      <input ref="fontInput" type="file" accept=".woff2,.woff,.ttf,.otf" class="hidden" @change="pickFont">
+      <select class="w-full rounded-lg border border-[var(--rule)] bg-[var(--paper-3)] px-3 py-2 text-sm" aria-label="Шрифт интерфейса"
+              v-model="fontChoice" :disabled="fontBusy">
+        <option value="">Стандартный</option>
+        <option :value="JETBRAINS_MONO">JetBrains Mono</option>
+        <option v-for="font in fonts" :key="font.id" :value="font.id">{{ font.label }}</option>
+      </select>
+      <UButton v-if="fonts.some(font => font.id === selectedFont)" label="Удалить выбранный шрифт" color="neutral" variant="ghost" size="sm" :disabled="fontBusy"
+               class="justify-self-start" @click="removeFont(selectedFont)" />
+      <p class="text-sm text-[var(--ink-2)]">Шрифты хранятся в этом браузере. WOFF2, WOFF, TTF или OTF, до 5 МБ.</p>
+      <p v-if="fontError" role="alert" class="text-sm text-[var(--err)]">{{ fontError }}</p>
     </section>
     <section>
       <h3>Размер шрифта</h3>
@@ -144,9 +188,8 @@ input[type=range]::-moz-range-thumb { width:1rem; height:1rem; background:var(--
 .sample { display:grid; grid-template-rows:minmax(0,1fr); place-items:center; height:3.3rem; background-size:cover; background-position:center; overflow:hidden; }
 .preview { height:clamp(9rem,33cqw,13rem); border-radius:calc(var(--ui-radius) * 2); box-shadow:inset 0 0 0 1px var(--rule); }
 .sample canvas, .sample::before { width:auto; height:100%; min-height:0; }
-.sample[data-preset="liquid"]::before, .sample[data-preset="wave"]::before { content:""; aspect-ratio:1; }
+.sample[data-preset="liquid"]::before { content:""; aspect-ratio:1; }
 .sample[data-preset="liquid"]::before { background:url('/wallpapers/liquid-wave.svg') center / contain no-repeat; }
-.sample[data-preset="wave"]::before { height:72%; border-radius:48% 52% 44% 56%; border:2px solid #9181f0; }
 @container (min-width: 35rem) { .choices { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 @container (max-width: 20rem) { .papers { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @container (max-width: 16.8rem) { .choices { grid-template-columns:1fr; } }

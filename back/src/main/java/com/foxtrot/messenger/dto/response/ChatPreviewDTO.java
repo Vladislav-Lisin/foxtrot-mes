@@ -38,5 +38,7 @@ public class ChatPreviewDTO {
     private String myRole;
     // Я больше не участник группы: история доступна, писать нельзя
     private boolean leftGroup;
+    private boolean notificationsMuted;
+    private String groupCoverUrl;
 
 }

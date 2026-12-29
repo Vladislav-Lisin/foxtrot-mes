@@ -33,6 +33,7 @@ public class ChatMessage {
     private String attachmentType;
     private com.foxtrot.messenger.dto.response.MessageReply reply;
     private String forwardAuthor;
+    private boolean forwardProfile;
 
     // true - сообщение удалено у всех: клиенты убирают его из переписки по id
     private Boolean deleted;

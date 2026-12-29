@@ -41,5 +41,22 @@ public class CallChatController {
         var stored=files.storeAttachment(file); CallMessage message=create(callId,user,content);
         message.setAttachmentUrl(stored.url()); message.setAttachmentType(stored.type()); message.setAttachmentName(file.getOriginalFilename()); return messages.save(message);
     }
+    @PostMapping(value = "/voice", consumes = {"audio/webm", "audio/ogg", "audio/mp4"})
+    @ResponseStatus(HttpStatus.CREATED)
+    public CallMessage sendVoice(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal user,
+            jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        require(callId, user);
+        var stored = files.storeVoice(request);
+        CallMessage message = create(callId, user, "");
+        message.setAttachmentUrl(stored.url());
+        message.setAttachmentType(stored.type());
+        try {
+            return messages.save(message);
+        } catch (RuntimeException e) {
+            files.deleteAttachments(List.of(stored.url()));
+            throw e;
+        }
+    }
+
     private CallMessage create(UUID callId,UserPrincipal user,String content) { CallMessage message=new CallMessage(); message.setCallId(callId); message.setSenderId(user.getId()); message.setContent(content.trim()); message.setCreatedAt(Instant.now()); return message; }
 }

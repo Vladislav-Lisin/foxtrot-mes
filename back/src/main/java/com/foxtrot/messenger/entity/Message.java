@@ -51,6 +51,12 @@ public class Message {
     public void setQuoteText(String value) { quoteText = value; }
     @Column(name = "forward_author", columnDefinition = "text")
     private String forwardAuthor;
+
+    @Column(name = "forward_author_id")
+    private UUID forwardAuthorId;
+
+    public UUID getForwardAuthorId() { return forwardAuthorId; }
+    public void setForwardAuthorId(UUID value) { forwardAuthorId = value; }
     public String getForwardAuthor() { return forwardAuthor; }
     public void setForwardAuthor(String value) { forwardAuthor = value; }
 

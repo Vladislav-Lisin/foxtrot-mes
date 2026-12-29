@@ -36,8 +36,8 @@ const avatarSrc = computed(() => {
   return url.startsWith("/") ? `${apiBase()}${url}` : url;
 });
 
-watch(avatarFile, async (file) => {
-  if (!file) return;
+const saveAvatar = async (file: File) => {
+  avatarFile.value = null;
   isUploadingAvatar.value = true;
   errorMessage.value = null;
   try {
@@ -47,9 +47,8 @@ watch(avatarFile, async (file) => {
     errorMessage.value = error instanceof Error ? error.message : "Не удалось загрузить аватарку";
   } finally {
     isUploadingAvatar.value = false;
-    avatarFile.value = null;
   }
-});
+};
 
 const handleResetAvatar = async () => {
   isUploadingAvatar.value = true;
@@ -154,6 +153,7 @@ const logout = async () => {
 
 <template>
   <div class="flex gap-3 p-4 flex-col items-center w-full">
+    <ImageCrop :file="avatarFile" @close="avatarFile = null" @crop="saveAvatar" />
     <input
       ref="avatarInput"
       type="file"

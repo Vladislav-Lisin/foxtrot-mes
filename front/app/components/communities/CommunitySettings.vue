@@ -3,6 +3,7 @@ import { mediaUrl } from "~/api/apiBase";
 const { selected, members, renameCommunity, setCommunityAvatar, removeMember, setRole } = useCommunities();
 const emit = defineEmits<{ close: [] }>();
 const name = ref(selected.value?.name ?? "");
+const avatarFile = ref<File | null>(null);
 const avatarInput = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
 const error = ref("");
@@ -18,8 +19,10 @@ async function perform(action: () => Promise<void>, success: string) {
 function changeAvatar(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0]; input.value = "";
-  if (!file) return;
-  if (!file.type.startsWith("image/")) { error.value = "Выберите изображение"; return; }
+  avatarFile.value = file ?? null;
+}
+function saveAvatar(file: File) {
+  avatarFile.value = null;
   void perform(() => setCommunityAvatar(file), "Аватар обновлён");
 }
 function changeRole(id: string, event: Event) {
@@ -30,6 +33,7 @@ function changeRole(id: string, event: Event) {
 </script>
 <template>
   <div v-if="selected" class="space-y-6">
+    <ImageCrop :file="avatarFile" @close="avatarFile = null" @crop="saveAvatar" />
     <section class="space-y-4">
       <div class="flex items-center gap-4">
         <UAvatar :src="mediaUrl(selected.avatarUrl) ?? undefined" :alt="selected.name" :ui="{ root: 'size-16 text-xl' }" />

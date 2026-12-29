@@ -7,6 +7,7 @@ import com.foxtrot.messenger.dto.request.SendMessageRequest;
 import com.foxtrot.messenger.dto.response.ChatPreviewDTO;
 import com.foxtrot.messenger.dto.response.ChatFinderResponse;
 import com.foxtrot.messenger.dto.response.GetChatHistoryResponse;
+import com.foxtrot.messenger.dto.response.ForwardAuthorProfile;
 import com.foxtrot.messenger.dto.response.MessageResponse;
 import com.foxtrot.messenger.dto.response.UserResponse;
 import com.foxtrot.messenger.entity.ChatMember;
@@ -160,10 +161,25 @@ public class ChatService {
         response.setEditedAt(message.getEditedAt());
         response.setReply(replyOf(message));
         response.setForwardAuthor(message.getForwardAuthor());
+        response.setForwardProfile(message.getForwardAuthorId() != null);
         return response;
     }
 
     // ---------- вложения: фото и видео ----------
+
+    @Transactional
+    public FileStorageService.StoredAttachment uploadVoice(UUID chatId, UUID userId,
+            jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        requireMembership(chatId, userId);
+        FileStorageService.StoredAttachment stored = fileStorageService.storeVoice(request);
+        try {
+            pending.saveAndFlush(new com.foxtrot.messenger.entity.PendingUpload(stored.url(), chatId, userId, stored.type()));
+        } catch (RuntimeException e) {
+            fileStorageService.deleteAttachments(List.of(stored.url()));
+            throw e;
+        }
+        return stored;
+    }
 
     @Transactional
     public FileStorageService.StoredAttachment uploadAttachment(UUID chatId, UUID userId, MultipartFile file) {
@@ -376,6 +392,22 @@ public class ChatService {
         return toMessageResponse(message);
     }
 
+    public ForwardAuthorProfile getForwardAuthorProfile(UUID chatId, UUID messageId, UUID viewerId) {
+        requireMembership(chatId, viewerId);
+        Message message = referencedMessage(messageId, viewerId);
+        UUID authorId = message.getForwardAuthorId();
+        if (!message.getChatId().equals(chatId) || message.getForwardAuthor() == null || authorId == null) {
+            throw new EntityNotFoundException("Профиль автора недоступен");
+        }
+        if (!authorId.equals(viewerId) && blockService.isBlocked(viewerId, authorId)) {
+            throw new AccessDeniedException("Профиль автора недоступен");
+        }
+        User author = userRepository.findById(authorId).filter(person -> !person.isPlatformBlocked())
+                .orElseThrow(() -> new EntityNotFoundException("Профиль автора недоступен"));
+        return new ForwardAuthorProfile(author.getId(), author.getUsername(), author.getTag(),
+                author.getAvatarUrl(), author.getStatusText(), author.getBio());
+    }
+
     private Message referencedMessage(UUID id, UUID userId) {
         Message source = messageRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Исходное сообщение недоступно"));
@@ -395,7 +427,10 @@ public class ChatService {
         }
         String author = userRepository.findById(source.getSenderId()).map(User::getUsername).orElse("Пользователь");
         String text = message.getQuoteText() != null ? message.getQuoteText() : displayContent(source);
-        if (text == null || text.isBlank()) text = "VIDEO".equals(source.getAttachmentType()) ? "Видео" : "Вложение";
+        if (text == null || text.isBlank()) {
+            text = "AUDIO".equals(source.getAttachmentType()) ? "Голосовое сообщение"
+                    : "VIDEO".equals(source.getAttachmentType()) ? "Видео" : "Вложение";
+        }
         if (text.length() > 1000) text = text.substring(0, 1000);
         return new com.foxtrot.messenger.dto.response.MessageReply(source.getId().toString(), author, text, message.getQuoteText() != null, false);
     }
@@ -441,6 +476,7 @@ public class ChatService {
         }
 
         if (forwarded != null && forwarded.getAttachmentUrl() != null) {
+            if ("AUDIO".equals(forwarded.getAttachmentType())) requireMembership(forwarded.getChatId(), userId);
             attachmentUrl = fileStorageService.copyAttachment(forwarded.getAttachmentUrl());
             attachmentType = forwarded.getAttachmentType();
             final String copiedUrl = attachmentUrl;
@@ -469,8 +505,15 @@ public class ChatService {
         entity.setReplyToId(reply == null ? null : reply.getId());
         entity.setQuoteText(quote);
         if (forwarded != null && !request.isHideForwardAuthor()) {
-            entity.setForwardAuthor(forwarded.getForwardAuthor() != null ? forwarded.getForwardAuthor()
-                    : userRepository.findById(forwarded.getSenderId()).map(User::getUsername).orElse("Пользователь"));
+            if (forwarded.getForwardAuthor() != null) {
+                entity.setForwardAuthor(forwarded.getForwardAuthor());
+                entity.setForwardAuthorId(forwarded.getForwardAuthorId());
+            } else {
+                userRepository.findById(forwarded.getSenderId()).ifPresentOrElse(author -> {
+                    entity.setForwardAuthor(author.getUsername());
+                    entity.setForwardAuthorId(author.getId());
+                }, () -> entity.setForwardAuthor("Пользователь"));
+            }
         }
 
         Message saved = chatMessageRepository.save(entity);
@@ -503,6 +546,7 @@ public class ChatService {
                 .attachmentType(attachmentType)
                 .reply(replyOf(saved))
                 .forwardAuthor(saved.getForwardAuthor())
+                .forwardProfile(saved.getForwardAuthorId() != null)
                 .build();
     }
 
@@ -576,7 +620,9 @@ public class ChatService {
                     lastSender != null ? lastSender.getUsername() : null,
                     chat.getAvatarUrl(),
                     left ? null : myMembership.getRole(),
-                    left
+                    left,
+                    myMembership.isNotificationsMuted(),
+                    chat.getCoverUrl()
             );
         }
 
@@ -621,7 +667,9 @@ public class ChatService {
                 null,
                 null,
                 null,
-                false
+                false,
+                myMembership.isNotificationsMuted(),
+                null
         );
     }
 
@@ -630,6 +678,7 @@ public class ChatService {
         if (message.getSystemKind() != null) return displayContent(message);
         String text = message.getContent() == null ? "" : new String(message.getContent(), StandardCharsets.UTF_8);
         if (!text.isBlank()) return text;
+        if ("AUDIO".equals(message.getAttachmentType())) return "Голосовое сообщение";
         if ("VIDEO".equals(message.getAttachmentType())) return "Видео";
         if ("IMAGE".equals(message.getAttachmentType())) return "Фото";
         return EMPTY_CHAT_PREVIEW;
@@ -667,6 +716,23 @@ public class ChatService {
     private ChatMember requireMembership(UUID chatId, UUID userId) {
         return chatMemberRepository.findByChatIdAndUserId(chatId, userId).filter(this::isActive)
                 .orElseThrow(() -> new AccessDeniedException("Access denied to this chat"));
+    }
+
+    @Transactional
+    public void setNotificationsMuted(UUID chatId, UUID userId, boolean muted) {
+        ChatMember member = requireMembership(chatId, userId);
+        member.setNotificationsMuted(muted);
+        chatMemberRepository.save(member);
+    }
+
+    @Transactional
+    public String setGroupCover(UUID chatId, UUID userId, MultipartFile file) {
+        requireGroupAdmin(chatId, userId);
+        Chats chat = chatsRepository.findById(chatId).orElseThrow();
+        String url = file == null ? null : fileStorageService.store(file);
+        chat.setCoverUrl(url);
+        chatsRepository.save(chat);
+        return url;
     }
 
     // ---------- фон чата (персональный, см. ChatMember.backgroundUrl) ----------
@@ -973,6 +1039,7 @@ public class ChatService {
                 .attachmentType(message.getAttachmentType())
                 .reply(replyOf(message))
                 .forwardAuthor(message.getForwardAuthor())
+                .forwardProfile(message.getForwardAuthorId() != null)
                 .systemKind(message.getSystemKind())
                 .callAnswered(message.getCallAnswered())
                 .callDurationSec(message.getCallDurationSec())

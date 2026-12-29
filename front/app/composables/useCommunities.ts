@@ -3,7 +3,7 @@ import { apiBase } from "~/api/apiBase";
 import { extractErrorMessage } from "~/api/apiError";
 
 export interface Community { id: string; name: string; ownerId: string; publicAccess: boolean; avatarUrl?: string | null }
-export interface CommunityChannel { id: string; communityId: string; name: string; type: "TEXT" | "VOICE" }
+export interface CommunityChannel { id: string; communityId: string; name: string; type: "TEXT" | "VOICE"; coverUrl?: string | null }
 export interface CommunityMessage { id: string; senderId: string; content: string; createdAt: string; attachmentUrl?: string | null; attachmentType?: string | null; attachmentName?: string | null }
 export interface CommunityMember { id: string; username: string; tag: string; avatarUrl: string | null; role: "OWNER" | "ADMIN" | "MEMBER" }
 export interface CommunityChannelStatus { channelId: string; communityId: string; unreadCount: number; muted: boolean }
@@ -23,6 +23,35 @@ export function useCommunities() {
   const error = useState<string | null>("community-error", () => null);
   const busy = useState("community-busy", () => false);
   const channelStatuses = useState<Record<string, CommunityChannelStatus>>("community-channel-statuses", () => ({}));
+  const mutedCommunities = useState<string[]>("muted-communities", () => []);
+  const { user } = useUserState();
+  async function refreshCommunityMutes() {
+    const accountId = user.value?.id;
+    const muted = await request<string[]>("/muted");
+    if (user.value?.id === accountId) mutedCommunities.value = muted;
+  }
+  async function setCommunityMuted(id: string, muted: boolean) {
+    const accountId = user.value?.id;
+    const response = await secureFetch(`${apiBase()}/communities/${id}/mute`, {
+      method: "PUT", body: JSON.stringify({ muted }),
+    });
+    if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось изменить звук уведомлений"));
+    if (user.value?.id !== accountId) return;
+    const remaining = mutedCommunities.value.filter(item => item !== id);
+    mutedCommunities.value = muted ? [...remaining, id] : remaining;
+  }
+  const isChannelMuted = (channel: CommunityChannel) =>
+    mutedCommunities.value.includes(channel.communityId) || !!channelStatuses.value[channel.id]?.muted;
+
+  async function setChannelCover(channel: CommunityChannel, file?: File) {
+    const body = file ? new FormData() : undefined;
+    if (file && body) body.append("file", file);
+    const updated = await request<CommunityChannel>(`/${channel.communityId}/channels/${channel.id}/cover`, {
+      method: file ? "POST" : "DELETE", body,
+    });
+    channels.value = channels.value.map(item => item.id === updated.id ? updated : item);
+    if (selectedChannel.value?.id === updated.id) selectedChannel.value = updated;
+  }
   async function refreshStatuses() {
     const statuses = await request<CommunityChannelStatus[]>("/channel-status");
     channelStatuses.value = Object.fromEntries(statuses.map(status => [status.channelId, status]));
@@ -34,7 +63,7 @@ export function useCommunities() {
   }
   async function refresh() {
     busy.value = true; error.value = null;
-    try { communities.value = await request<Community[]>(""); await refreshStatuses(); }
+    try { communities.value = await request<Community[]>(""); await Promise.all([refreshStatuses(), refreshCommunityMutes()]); }
     catch (e) { error.value = e instanceof Error ? e.message : "Не удалось загрузить серверы"; }
     finally { busy.value = false; }
   }
@@ -107,5 +136,5 @@ export function useCommunities() {
     if (!response.ok) throw new Error(await extractErrorMessage(response, "Не удалось удалить участника"));
     members.value = members.value.filter(member => member.id !== id);
   }
-  return { communities, selected, channels, selectedChannel, messages, members, error, busy, channelStatuses, refreshStatuses, setMuted, refresh, open, create, createChannel, openChannel, refreshMessages, sendMessage, addMember, setRole, renameCommunity, setCommunityAvatar, removeMember };
+  return { communities, selected, channels, selectedChannel, messages, members, error, busy, channelStatuses, mutedCommunities, setCommunityMuted, isChannelMuted, setChannelCover, refreshStatuses, setMuted, refresh, open, create, createChannel, openChannel, refreshMessages, sendMessage, addMember, setRole, renameCommunity, setCommunityAvatar, removeMember };
 }

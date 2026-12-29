@@ -24,4 +24,10 @@ public class CommunityChannel {
     public void setType(String value) { type = value; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant value) { createdAt = value; }
+
+    @Column(name = "cover_url", length = 512)
+    private String coverUrl;
+
+    public String getCoverUrl() { return coverUrl; }
+    public void setCoverUrl(String value) { coverUrl = value; }
 }

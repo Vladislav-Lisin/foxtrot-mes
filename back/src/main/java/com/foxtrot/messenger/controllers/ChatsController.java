@@ -42,6 +42,12 @@ public class ChatsController {
         this.chatBroadcaster = chatBroadcaster;
     }
 
+    @GetMapping("/{chatId}/messages/{messageId}/forward-author")
+    public com.foxtrot.messenger.dto.response.ForwardAuthorProfile getForwardAuthor(@PathVariable UUID chatId,
+            @PathVariable UUID messageId, @AuthenticationPrincipal UserPrincipal principal) {
+        return chatService.getForwardAuthorProfile(chatId, messageId, principal.getId());
+    }
+
     @GetMapping("/{chatId}/messages/{messageId}")
     public com.foxtrot.messenger.dto.response.MessageResponse getMessage(@PathVariable UUID chatId,
             @PathVariable UUID messageId, @AuthenticationPrincipal UserPrincipal principal) {
@@ -58,6 +64,30 @@ public class ChatsController {
         messagingTemplate.convertAndSend("/topic/chat/" + chatId, message);
         chatBroadcaster.previewsChanged(chatId);
         return message;
+    }
+
+    public record MuteRequest(boolean muted) {}
+
+    @PutMapping("/{chatId}/mute")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void mute(@PathVariable UUID chatId, @RequestBody MuteRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        chatService.setNotificationsMuted(chatId, principal.getId(), request.muted());
+    }
+
+    @PostMapping("/{chatId}/cover")
+    public Map<String, String> setGroupCover(@PathVariable UUID chatId, @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        String url = chatService.setGroupCover(chatId, principal.getId(), file);
+        chatBroadcaster.previewsChanged(chatId);
+        return Map.of("url", url);
+    }
+
+    @DeleteMapping("/{chatId}/cover")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetGroupCover(@PathVariable UUID chatId, @AuthenticationPrincipal UserPrincipal principal) {
+        chatService.setGroupCover(chatId, principal.getId(), null);
+        chatBroadcaster.previewsChanged(chatId);
     }
 
     @PostMapping("/finder")
@@ -131,6 +161,12 @@ public class ChatsController {
                                                                                 @RequestParam("file") MultipartFile file,
                                                                                 @AuthenticationPrincipal UserPrincipal principal){
         return ResponseEntity.ok(chatService.uploadAttachment(chatId, principal.getId(), file));
+    }
+
+    @PostMapping(value = "/{chatId}/voice", consumes = {"audio/webm", "audio/ogg", "audio/mp4"})
+    public FileStorageService.StoredAttachment uploadVoice(@PathVariable UUID chatId,
+            @AuthenticationPrincipal UserPrincipal principal, jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        return chatService.uploadVoice(chatId, principal.getId(), request);
     }
 
     @GetMapping("/{chatId}/media")

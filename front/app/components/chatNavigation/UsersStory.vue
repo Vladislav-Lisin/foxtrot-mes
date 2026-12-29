@@ -11,6 +11,7 @@ const props = defineProps({
   lastStatus: String,
   lastMessageSenderId: String,
   unreadCount: { type: Number, default: 0 },
+  muted: { type: Boolean, default: false },
   lastMessageAt: String,
   // null - собеседники заблокировали друг друга, статус скрыт (см. ChatPreviewDTO на бэке) -
   // тогда кружок не рисуем вообще, а не красим его в какой-то один цвет наугад.
@@ -41,7 +42,7 @@ const isMine = computed(() =>
   && normalizeId(props.lastMessageSenderId) === normalizeId(user.value.id)
 );
 
-const hasUnread = computed(() => !isMine.value && props.unreadCount > 0);
+const hasUnread = computed(() => props.unreadCount > 0);
 const initials = computed(() => (props.username || "?").trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join("").toUpperCase());
 const avatarColor = computed(() => {
   const colors = ["#0da768", "#3078dd", "#b447a4", "#7da51d", "#09a998", "#d84b2a"];
@@ -80,6 +81,7 @@ const avatarColor = computed(() => {
             class="ft-chat-name truncate text-[16px] text-[var(--chat-strong)]"
             :class="hasUnread ? 'font-bold' : 'font-medium'"
           >{{ username }}</span>
+          <UIcon v-if="muted" name="i-lucide-bell-off" class="h-3 w-3 shrink-0 opacity-65" aria-label="Звук выключен" />
           <UIcon v-if="pinned" name="i-lucide-pin" class="ft-chat-pin h-3 w-3 shrink-0 text-[var(--chat-strong)]" />
         </span>
         <span class="ft-chat-time shrink-0 text-[11px] tabular-nums text-[var(--chat-strong)]">
@@ -109,7 +111,7 @@ const avatarColor = computed(() => {
             :class="lastStatus === 'READ' ? 'text-[var(--chat-preview)]' : 'text-[var(--chat-preview)]'"
           />
         </span>
-        <span v-if="hasUnread" class="ft-chat-badge ml-auto shrink-0 rounded-full bg-[var(--accent)] px-1.5 py-px text-[11px] font-semibold leading-4 text-[var(--on-accent)]">
+        <span v-if="hasUnread" class="ft-chat-badge ml-auto shrink-0 rounded-full px-1.5 py-px text-[11px] font-semibold leading-4" :class="muted ? 'badge-muted' : 'bg-[var(--accent)] text-[var(--on-accent)]'">
           {{ unreadCount > 9 ? "9+" : unreadCount }}
         </span>
       </div>

@@ -4,6 +4,8 @@ export default defineNuxtPlugin(() => {
   const { selectWallpaper } = useWallpaper();
   try {
     const stored = localStorage.getItem("foxtrot-wallpaper");
-    if (stored && (stored === "custom" || Object.hasOwn(WALLPAPERS, stored))) selectWallpaper(stored as WallpaperName);
+    if (!stored) return;
+    if (stored === "custom" || Object.hasOwn(WALLPAPERS, stored)) selectWallpaper(stored as WallpaperName);
+    else selectWallpaper("paper");
   } catch {}
 });

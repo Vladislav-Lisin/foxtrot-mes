@@ -22,11 +22,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"app.uploads.dir=target/privacy-test", "app.cookie.secure=true"})
+@SpringBootTest(properties = {"app.uploads.dir=target/privacy-test", "app.cookie.secure=true",
+        "app.voice.storage-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 @AutoConfigureMockMvc
 @Transactional
 class PrivacyTest {
     @Autowired MockMvc mvc;
+    @Autowired jakarta.persistence.EntityManager entityManager;
     @Autowired JdbcTemplate db;
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
@@ -53,6 +55,135 @@ class PrivacyTest {
 
     private void leave() {
         db.update("update chat_members set left_at=now() where chat_id=?", chat);
+    }
+
+    @Test void notificationPreferencesStayWithMembership() throws Exception {
+        String access = "Bearer " + jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        UUID community = UUID.randomUUID(), channel = UUID.randomUUID();
+        db.update("insert into communities(id,name,owner_id,created_at,public_access) values (?,'Mute test',?,now(),false)", community,user.getId());
+        db.update("insert into community_channels(id,community_id,name,type,created_at) values (?,?,'general','TEXT',now())",channel,community);
+        String chatMute = "/chats/" + chat + "/mute";
+        String serverMute = "/communities/" + community + "/mute";
+        mvc.perform(put(chatMute).header("Authorization",access).contentType("application/json").content("{\"muted\":true}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(serverMute).header("Authorization",access).contentType("application/json").content("{\"muted\":true}"))
+                .andExpect(status().isForbidden());
+        join();
+        db.update("update chat_members set role='owner' where chat_id=?",chat);
+        db.update("insert into community_members(id,community_id,user_id,role) values (?,?,?,'OWNER')",UUID.randomUUID(),community,user.getId());
+        mvc.perform(put(chatMute).header("Authorization",access).contentType("application/json").content("{\"muted\":true}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/chats/all-chats-preview").header("Authorization",access))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.allChats[?(@.chatId == '" + chat + "')].notificationsMuted").value(org.hamcrest.Matchers.contains(true)));
+        mvc.perform(put(serverMute).header("Authorization",access).contentType("application/json").content("{\"muted\":true}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/communities/muted").header("Authorization",access))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(community.toString()));
+        mvc.perform(put(serverMute).header("Authorization",access).contentType("application/json").content("{\"muted\":false}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/communities/muted").header("Authorization",access)).andExpect(content().json("[]"));
+    }
+
+    @Test void croppedCoversStayPrivateToMembers() throws Exception {
+        join();
+        db.update("update chat_members set role='owner' where chat_id=?",chat);
+        UUID community = UUID.randomUUID(), channel = UUID.randomUUID();
+        db.update("insert into communities(id,name,owner_id,created_at,public_access) values (?,'Cover test',?,now(),false)",community,user.getId());
+        db.update("insert into community_members(id,community_id,user_id,role) values (?,?,?,'OWNER')",UUID.randomUUID(),community,user.getId());
+        db.update("insert into community_channels(id,community_id,name,type,created_at) values (?,?,'general','TEXT',now())",channel,community);
+        String token = jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        var cookie = new jakarta.servlet.http.Cookie("ft_media",token);
+        var image = new org.springframework.mock.web.MockMultipartFile("file","crop.png","image/png",new byte[]{1,2,3});
+        for (String endpoint : new String[]{"/chats/" + chat + "/cover", "/communities/" + community + "/channels/" + channel + "/cover"}) {
+            var response = mvc.perform(multipart(endpoint).file(image).header("Authorization","Bearer " + token))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            var payload = json.readTree(response.getContentAsString());
+            String url = payload.has("url") ? payload.get("url").asText() : payload.get("coverUrl").asText();
+            try {
+                entityManager.flush();
+                mvc.perform(get(url)).andExpect(status().isNotFound());
+                mvc.perform(get(url).cookie(cookie)).andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1,2,3}));
+                mvc.perform(delete(endpoint).header("Authorization","Bearer " + token)).andExpect(status().is2xxSuccessful());
+                entityManager.flush();
+                mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
+            } finally { Files.deleteIfExists(Path.of("target/privacy-test",url.substring("/uploads/".length()))); }
+        }
+    }
+
+    @Test void voiceMessagesAreEncryptedAndRestrictedToLiveMembership() throws Exception {
+        byte[] audio = "voice fixture, raw audio must not be stored".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String token = jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        String access = "Bearer " + token;
+        var cookie = new jakarta.servlet.http.Cookie("ft_media", token);
+        String endpoint = "/chats/" + chat;
+        mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
+                .andExpect(status().isForbidden());
+
+        join();
+        var upload = mvc.perform(post(endpoint + "/voice").header("Authorization", access).contentType("audio/webm").content(audio))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.type").value("AUDIO")).andReturn().getResponse();
+        String url = json.readTree(upload.getContentAsString()).get("url").asText();
+        Path original = Path.of("target/privacy-test", url.substring("/uploads/".length()));
+        Path forwarded = null;
+        try {
+            byte[] stored = Files.readAllBytes(original);
+            assertThat(stored).isNotEqualTo(audio);
+            assertThat(new String(stored, java.nio.charset.StandardCharsets.ISO_8859_1))
+                    .doesNotContain(new String(audio, java.nio.charset.StandardCharsets.UTF_8));
+            mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
+
+            var sent = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                            .content(json.createObjectNode().put("attachmentUrl", url).toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
+            String messageId = json.readTree(sent.getContentAsString()).get("id").asText();
+            mvc.perform(get(url)).andExpect(status().isNotFound());
+            mvc.perform(get(url).cookie(cookie)).andExpect(status().isOk())
+                    .andExpect(content().contentType("audio/webm")).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(content().bytes(audio));
+            mvc.perform(get(url).cookie(cookie).header("Range", "bytes=0-4")).andExpect(status().isPartialContent())
+                    .andExpect(content().bytes(java.util.Arrays.copyOf(audio, 5)));
+
+            var forward = mvc.perform(post(endpoint + "/messages").header("Authorization", access).contentType("application/json")
+                            .content(json.createObjectNode().put("forwardMessageId", messageId).toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
+            String forwardUrl = json.readTree(forward.getContentAsString()).get("attachmentUrl").asText();
+            forwarded = Path.of("target/privacy-test", forwardUrl.substring("/uploads/".length()));
+            assertThat(forwardUrl).isNotEqualTo(url);
+            assertThat(Files.readAllBytes(forwarded)).isNotEqualTo(stored);
+            mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isOk()).andExpect(content().bytes(audio));
+
+            leave();
+            mvc.perform(get(url).cookie(cookie)).andExpect(status().isNotFound());
+            mvc.perform(get(forwardUrl).cookie(cookie)).andExpect(status().isNotFound());
+        } finally {
+            Files.deleteIfExists(original);
+            if (forwarded != null) Files.deleteIfExists(forwarded);
+        }
+    }
+
+    @Test void voiceInAChannelUsesTheSameProtectedStorage() throws Exception {
+        UUID community = UUID.randomUUID(), channel = UUID.randomUUID();
+        db.update("insert into communities(id,name,owner_id,created_at,public_access) values (?,'Voice test',?,now(),false)", community,user.getId());
+        db.update("insert into community_channels(id,community_id,name,type,created_at) values (?,?,'general','TEXT',now())",channel,community);
+        String token = jwt.generateToken(user.getEmail(), sessions.create(user).getId());
+        var cookie = new jakarta.servlet.http.Cookie("ft_media", token);
+        String endpoint = "/communities/" + community + "/channels/" + channel + "/messages/voice";
+        byte[] audio = {1, 2, 3, 4};
+        mvc.perform(post(endpoint).header("Authorization", "Bearer " + token).contentType("audio/ogg").content(audio))
+                .andExpect(status().isForbidden());
+        db.update("insert into community_members(id,community_id,user_id,role) values (?,?,?,'MEMBER')",
+                UUID.randomUUID(), community, user.getId());
+        var response = mvc.perform(post(endpoint).header("Authorization", "Bearer " + token).contentType("audio/ogg").content(audio))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.attachmentType").value("AUDIO")).andReturn().getResponse();
+        String url = json.readTree(response.getContentAsString()).get("attachmentUrl").asText();
+        Path file = Path.of("target/privacy-test",url.substring("/uploads/".length()));
+        try {
+            entityManager.flush();
+            assertThat(Files.readAllBytes(file)).isNotEqualTo(audio);
+            mvc.perform(get(url)).andExpect(status().isNotFound());
+            mvc.perform(get(url).cookie(cookie)).andExpect(status().isOk()).andExpect(content().bytes(audio))
+                    .andExpect(content().contentType("audio/ogg"));
+        } finally { Files.deleteIfExists(file); }
     }
 
     @Test void cookiesRotationAndLogout() throws Exception {

@@ -14,6 +14,8 @@ import {
   unblockChatPartner as unblockChatPartnerApi,
   deleteChatForMe as deleteChatForMeApi,
   deleteChatForEveryone as deleteChatForEveryoneApi,
+  setChatMuted as setChatMutedApi,
+  setGroupCover as setGroupCoverApi,
   pinChat as pinChatApi,
   unpinChat as unpinChatApi,
   removeGroupMember as removeGroupMemberApi,
@@ -34,6 +36,7 @@ import type {
   ChatFinderResponse,
   ChatMessage,
   ChatPreviewDTO,
+  UserResponse,
   MessageStatus,
   SendMessageRequest
 } from "~/types/chat"
@@ -53,6 +56,8 @@ export type ChatPreviewUI = {
   lastOutgoingStatus?: MessageStatus | null
   alreadyExists: boolean
   unreadCount: number
+  notificationsMuted?: boolean
+  groupCoverUrl?: string | null
   /** Кто прислал lastMessage - для "Вы: ..." в списке чатов у отправителя */
   lastMessageSenderId?: string | null
   /** null, если собеседники заблокировали друг друга (см. ChatPreviewDTO) */
@@ -171,6 +176,8 @@ function dtoToPreview(dto: ChatPreviewDTO): ChatPreviewUI {
     lastOutgoingStatus: status,
     alreadyExists: true,
     unreadCount: dto.unreadCount ?? 0,
+    notificationsMuted: dto.notificationsMuted ?? false,
+    groupCoverUrl: mediaUrl(dto.groupCoverUrl ?? null),
     lastMessageSenderId: dto.lastMessageSenderId ?? null,
     partnerOnline: isGroup ? null : (partner?.online ?? null),
     partnerLastSeenAt: isGroup ? null : (partner?.lastSeenAt ?? null),
@@ -204,6 +211,7 @@ function finderToPreview(dto: ChatFinderResponse): ChatPreviewUI {
 // Текст для превью чата: если текста нет, показываем тип вложения ("Фото"/"Видео")
 const previewTextOf = (content: string | null | undefined, attachmentType?: AttachmentType | null): string => {
   if (content) return content;
+  if (attachmentType === "AUDIO") return "Голосовое сообщение";
   if (attachmentType === "VIDEO") return "Видео";
   if (attachmentType === "IMAGE") return "Фото";
   return "";
@@ -290,6 +298,7 @@ export const useChats = () => {
         attachmentType: m.attachmentType ?? null,
         reply: m.reply,
         forwardAuthor: m.forwardAuthor,
+        forwardProfile: m.forwardProfile,
         edited: !!m.editedAt,
         systemKind: m.systemKind ?? null,
         callAnswered: m.callAnswered ?? null,
@@ -615,6 +624,36 @@ export const useChats = () => {
     }
   }
 
+  const savedConversation = computed(() => {
+    if (selectedChat.value?.saved) return selectedChat.value
+    return chatPreviews.value.find(chat => chat.saved) ?? null
+  })
+
+  const getSavedConversation = async () => {
+    if (savedConversation.value?.chatId) return savedConversation.value
+    const saved = (await getAllChatsPreview()).find(chat => chat.saved)
+    if (!saved) throw new Error("Не удалось загрузить «Избранное»")
+    const preview = dtoToPreview(saved)
+    chatPreviews.value = upsertPreview(chatPreviews.value, preview)
+    return preview
+  }
+
+  const findPrivateConversation = (partnerId: string) => {
+    const matches = (chat: ChatPreviewUI) =>
+      !chat.group && !chat.saved && canonicalUserId(chat.partnerId) === canonicalUserId(partnerId)
+    const current = selectedChat.value
+    if (current?.chatId && matches(current)) return current
+    return chatPreviews.value.find(chat => chat.chatId && matches(chat))
+  }
+
+  const openPrivateConversation = async (partner: UserResponse) => {
+    const existing = findPrivateConversation(partner.id)
+    activeFilter.value = "personal"
+    await selectChat(existing ?? finderToPreview({
+      chatId: null, partner, alreadyExists: false, lastMessage: null, lastMessageAt: null,
+    }))
+  }
+
   const ensurePrivateChatCreated = async () => {
     const chat = selectedChat.value
     if (!chat) return
@@ -712,6 +751,25 @@ export const useChats = () => {
   const setMemberAdmin = async (chat: ChatPreviewUI, userId: string, admin: boolean) => {
     if (!chat.chatId) return
     await setGroupAdminApi(chat.chatId, userId, admin)
+  }
+
+  const toggleChatMute = async (chat: ChatPreviewUI) => {
+    if (!chat.chatId) return
+    const accountId = user.value?.id
+    const notificationsMuted = !chat.notificationsMuted
+    await setChatMutedApi(chat.chatId, notificationsMuted)
+    if (user.value?.id !== accountId) return
+    chatPreviews.value = chatPreviews.value.map(item => item.chatId === chat.chatId ? { ...item, notificationsMuted } : item)
+    if (selectedChat.value?.chatId === chat.chatId) selectedChat.value = { ...selectedChat.value, notificationsMuted }
+  }
+
+  const changeGroupCover = async (chat: ChatPreviewUI, file?: File) => {
+    if (!chat.chatId) return
+    const accountId = user.value?.id
+    const groupCoverUrl = mediaUrl(await setGroupCoverApi(chat.chatId, file))
+    if (user.value?.id !== accountId) return
+    chatPreviews.value = chatPreviews.value.map(item => item.chatId === chat.chatId ? { ...item, groupCoverUrl } : item)
+    if (selectedChat.value?.chatId === chat.chatId) selectedChat.value = { ...selectedChat.value, groupCoverUrl }
   }
 
   const changeGroupAvatar = async (chat: ChatPreviewUI, file: File) => {
@@ -902,6 +960,10 @@ export const useChats = () => {
     searchTag,
     searchChat,
     selectChat,
+    openPrivateConversation,
+    findPrivateConversation,
+    savedConversation,
+    getSavedConversation,
     ensurePrivateChatCreated,
     ensureChatReady,
     sendMessage,
@@ -920,6 +982,8 @@ export const useChats = () => {
     openChatFromDto,
     removeMemberFromGroup,
     setMemberAdmin,
+    toggleChatMute,
+    changeGroupCover,
     changeGroupAvatar,
     resetGroupAvatar,
     createInvite,

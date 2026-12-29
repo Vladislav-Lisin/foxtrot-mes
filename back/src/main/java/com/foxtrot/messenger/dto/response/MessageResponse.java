@@ -19,6 +19,7 @@ public class MessageResponse {
     private String attachmentType;
     private com.foxtrot.messenger.dto.response.MessageReply reply;
     private String forwardAuthor;
+    private boolean forwardProfile;
     private Instant editedAt;
     private String systemKind;
     private Boolean callAnswered;

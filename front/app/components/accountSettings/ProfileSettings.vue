@@ -2,7 +2,7 @@
 import { useUserState } from "~/composables/userState";
 import { updateUserSettings, uploadAvatar, resetAvatar } from "~/api/settings";
 import { apiBase } from "~/api/apiBase";
-import { logoutUser } from "~/api/auth";
+import { logoutUser, secureFetch } from "~/api/auth";
 
 const { user, setUser } = useUserState();
 const { resetChatUiForAccountSwitch } = useChats();
@@ -113,6 +113,28 @@ async function saveProfile() {
   }
 }
 
+type Session = { id: string; refreshedAt: string; current: boolean };
+const sessions = ref<Session[]>([]);
+const showSessions = ref(false);
+const busy = ref(false);
+const manageSessions = async (target?: string) => {
+  if (busy.value) return;
+  busy.value = true;
+  errorMessage.value = null;
+  try {
+    const base = `${apiBase()}/auth/sessions`;
+    if (target && !(await secureFetch(`${base}/${target}`, { method: "DELETE" })).ok) throw new Error();
+    const res = await secureFetch(base);
+    if (!res.ok) throw new Error();
+    sessions.value = await res.json();
+    showSessions.value = true;
+  } catch {
+    errorMessage.value = "Не удалось обновить список сеансов";
+  } finally {
+    busy.value = false;
+  }
+};
+
 const logout = async () => {
   loggingOut.value = true;
   try {
@@ -122,6 +144,8 @@ const logout = async () => {
     await resetChatUiForAccountSwitch();
     emit("close");
     await navigateTo("/authorization");
+  } catch {
+    errorMessage.value = "Сервер не подтвердил выход. Проверьте соединение и повторите попытку.";
   } finally {
     loggingOut.value = false;
   }
@@ -238,6 +262,22 @@ const logout = async () => {
     </p>
 
     <!-- Внизу, отдельно от сохранения профиля: выход - действие необратимое для текущей сессии -->
+    <section class="mt-5 w-full max-w-70 space-y-3">
+      <UButton label="Активные сеансы" color="neutral" variant="soft" block
+               :loading="busy" @click="showSessions ? showSessions = false : manageSessions()" />
+      <template v-if="showSessions">
+        <div v-for="s in sessions" :key="s.id" class="flex items-center justify-between gap-2 text-sm">
+          <div>
+            {{ s.current ? "Этот сеанс" : "Сеанс " + s.id.slice(0, 6) }}
+            <div class="text-xs opacity-70">Обновлён {{ new Date(s.refreshedAt).toLocaleString() }}</div>
+          </div>
+          <UButton v-if="!s.current" label="Завершить" color="error" variant="ghost" size="xs"
+                   :disabled="busy" @click="manageSessions(s.id)" />
+        </div>
+        <UButton v-if="sessions.length > 1" label="Завершить остальные сеансы" block color="error"
+                 variant="outline" :disabled="busy" @click="manageSessions('others')" />
+      </template>
+    </section>
     <div class="mt-6 w-full max-w-70 border-t border-[var(--rule)] pt-4">
       <UButton
         class="w-full justify-center"

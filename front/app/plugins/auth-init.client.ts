@@ -1,32 +1,17 @@
-import { fetchMe, proactiveRefreshToken } from "~/api/auth";
+import { fetchMe, proactiveRefreshToken, refreshAccessToken } from "~/api/auth";
 
 export default defineNuxtPlugin(async () => {
-  const { setUser, clearAuth, isAuthReady, loadToken, token } = useUserState();
-
-  // Восстанавливаем токен из localStorage
-  loadToken();
-
+  const { setUser, clearAuth, isAuthReady } = useUserState();
   try {
-    const me = await fetchMe();
-
-    if (me) {
-      setUser(me);
-    } else {
-      clearAuth();
-    }
+    for (const key of ["auth_token", "auth_token_created", "auth_refresh_token"]) localStorage.removeItem(key);
+    const me = await refreshAccessToken() ? await fetchMe() : null;
+    if (me) setUser(me);
+    else clearAuth();
   } catch {
     clearAuth();
   } finally {
-    // 👇 ВАЖНО: говорим "проверка завершена"
     isAuthReady.value = true;
   }
-
-  // Настраиваем проактивный рефреш токена
-  if (token.value) {
-    // Запускаем сразу
-    proactiveRefreshToken();
-
-    // И каждые 5 минут проверяем
-    setInterval(proactiveRefreshToken, 5 * 60 * 1000);
-  }
+  setInterval(proactiveRefreshToken, 60_000);
+  window.addEventListener("focus", () => void proactiveRefreshToken());
 });

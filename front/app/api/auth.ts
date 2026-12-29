@@ -2,47 +2,42 @@ import { apiBase } from "./apiBase";
 import { extractErrorMessage } from "./apiError";
 import type { User } from "~/composables/userState";
 
-let isRefreshing = false;
-
 type AuthApiResponse = {
   user?: User
   accessToken?: string
   token?: string
-  refreshToken?: string
 };
 
-export const refreshAccessToken = async () => {
-  const { clearAuth, refreshToken, setRefreshToken, setToken } = useUserState();
+let refreshing: Promise<string | null> | null = null;
+const sessionPost = (url: string) => fetch(url, {
+  method: "POST",
+  credentials: "include",
+  headers: { "X-Foxtrot": "1" },
+});
 
-  if (!refreshToken.value) {
-    clearAuth();
-    return null;
-  }
+const withSessionLock = async <T>(run: () => Promise<T>): Promise<T> =>
+  navigator.locks ? await navigator.locks.request("foxtrot-session", run) : await run();
 
-  const refreshUrl = new URL(`${apiBase()}/auth/refresh`);
-  refreshUrl.searchParams.set("refreshToken", refreshToken.value);
-
-  const res = await fetch(refreshUrl.toString(), {
-    method: "POST",
-    credentials: "include",
-  });
-
-  if (!res.ok) {
-    clearAuth();
-    return null;
-  }
-
-  const response = await res.json() as AuthApiResponse;
-
-  if (response.accessToken) {
-    setToken(response.accessToken);
-  }
-
-  if (response.refreshToken) {
-    setRefreshToken(response.refreshToken);
-  }
-
-  return response.accessToken || null;
+export const refreshAccessToken = (): Promise<string | null> => {
+  if (!import.meta.client) return Promise.resolve(null);
+  if (refreshing) return refreshing;
+  const { clearAuth, setToken, user } = useUserState();
+  const url = `${apiBase()}/auth/refresh`;
+  refreshing = withSessionLock(async () => {
+    const res = await sessionPost(url);
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) clearAuth();
+      return null;
+    }
+    const result = await res.json() as AuthApiResponse;
+    if (!result.accessToken || !result.user || (user.value && result.user.id !== user.value.id)) {
+      clearAuth();
+      return null;
+    }
+    setToken(result.accessToken);
+    return result.accessToken;
+  }).finally(() => { refreshing = null; });
+  return refreshing;
 };
 
 export const secureFetch = async (
@@ -69,12 +64,8 @@ export const secureFetch = async (
   });
 
   if (response.status === 401 || response.headers.get("X-Token-Expired") === "true") {
-    if (isRefreshing) return response;
-    isRefreshing = true;
-
-    const newToken = await refreshAccessToken();
-
-    isRefreshing = false;
+    const newToken = token.value && headers.get("Authorization") !== `Bearer ${token.value}`
+      ? token.value : await refreshAccessToken();
 
     if (newToken) {
       const retryHeaders = new Headers(options.headers || {});
@@ -136,9 +127,8 @@ export const confirmRegistration = async (data: {
   const response = await res.json() as AuthApiResponse;
 
   if (response.accessToken || response.token) {
-    const { setRefreshToken, setToken } = useUserState();
+    const { setToken } = useUserState();
     setToken(response.accessToken || response.token || null);
-    setRefreshToken(response.refreshToken ?? null);
   }
 
   return response;
@@ -164,9 +154,8 @@ export const loginUser = async (data: {
   const response = await res.json() as AuthApiResponse;
 
   if (response.accessToken || response.token) {
-    const { setRefreshToken, setToken } = useUserState();
+    const { setToken } = useUserState();
     setToken(response.accessToken || response.token || null);
-    setRefreshToken(response.refreshToken ?? null);
   }
 
   return response;
@@ -201,12 +190,7 @@ export const proactiveRefreshToken = async () => {
   const expiresAtMs = decodeJwtExpMs(token.value);
   if (!expiresAtMs) return;
 
-  // Must exceed the polling interval in auth-init.client.ts (5 min) so a
-  // token nearing expiry is never skipped between two poll ticks.
-  const remainingMs = expiresAtMs - Date.now();
-  const refreshWindowMs = 10 * 60 * 1000;
-
-  if (remainingMs > 0 && remainingMs <= refreshWindowMs) {
+  if (expiresAtMs - Date.now() <= 2 * 60 * 1000) {
     try {
       await refreshAccessToken();
     } catch (error) {
@@ -215,16 +199,12 @@ export const proactiveRefreshToken = async () => {
   }
 };
 
-// Выход: закрываем сессию на сервере (refresh-токен удаляется) и чистим данные в браузере.
-// Ошибку сети игнорируем - локально всё равно выходим.
 export const logoutUser = async () => {
-  const { refreshToken, clearAuth } = useUserState();
-
-  if (refreshToken.value) {
-    const logoutUrl = new URL(`${apiBase()}/auth/logout`);
-    logoutUrl.searchParams.set("refreshToken", refreshToken.value);
-    await fetch(logoutUrl.toString(), { method: "POST", credentials: "include" }).catch(() => {});
-  }
-
-  clearAuth();
+  const { clearAuth } = useUserState();
+  const url = `${apiBase()}/auth/logout`;
+  await withSessionLock(async () => {
+    const res = await sessionPost(url);
+    if (!res.ok) throw new Error("Выход не подтверждён сервером");
+    clearAuth();
+  });
 };

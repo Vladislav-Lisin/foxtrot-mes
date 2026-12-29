@@ -84,7 +84,7 @@ export const useChatSocket = () => {
       client = new Client({
         webSocketFactory: () =>
           new SockJS(
-            `${baseHttpUrl}/ws?access_token=${encodeURIComponent(params.accessToken)}`
+            `${baseHttpUrl}/ws`
           ),
         // STOMP.js provides exponential backoff; randomize each client's base delay to
         // avoid a reconnect herd when a whole room returns online together.
@@ -95,7 +95,6 @@ export const useChatSocket = () => {
         heartbeatOutgoing: 10000,
         connectHeaders: {
           Authorization: `Bearer ${params.accessToken}`,
-          access_token: params.accessToken,
         },
         debug: () => {},
         onConnect: () => {
@@ -108,7 +107,7 @@ export const useChatSocket = () => {
           currentHandlers?.onConnectedChange?.(false)
         },
         onStompError: async (frame) => {
-          console.error("[stomp] broker error", frame?.headers, frame?.body)
+          console.warn("[stomp] connection rejected")
           // Check for token expiration
           if (frame?.headers?.['X-Token-Expired'] === 'true' || frame?.body?.includes('token expired')) {
             try {
@@ -128,7 +127,6 @@ export const useChatSocket = () => {
       // update headers before (re)connect attempt
       client.connectHeaders = {
         Authorization: `Bearer ${params.accessToken}`,
-        access_token: params.accessToken,
       }
     }
 

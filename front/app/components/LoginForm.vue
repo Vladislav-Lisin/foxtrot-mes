@@ -71,7 +71,7 @@ async function onSubmit(payload: FormSubmitEvent<Schema>) {
 
 <template>
   <div class="flex flex-col items-center justify-center gap-4 p-4">
-    <UPageCard class="w-full max-w-md border-[var(--rule)] bg-[var(--paper-3)]">
+    <UPageCard class="w-full max-w-none border-[var(--rule)] bg-[var(--paper-3)]">
       <UAuthForm
         :schema="schema"
         title="Вход"

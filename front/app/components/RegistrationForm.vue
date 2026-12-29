@@ -152,7 +152,7 @@ function backToDetails() {
 
 <template>
   <div class="flex flex-col items-center justify-center gap-4 p-4">
-    <UPageCard v-if="step === 'details'" class="w-full max-w-md border-[var(--rule)] bg-[var(--paper-3)]">
+    <UPageCard v-if="step === 'details'" class="w-full max-w-none border-[var(--rule)] bg-[var(--paper-3)]">
       <UAuthForm
         :schema="schema"
         title="Регистрация"
@@ -172,7 +172,7 @@ function backToDetails() {
       </p>
     </UPageCard>
 
-    <UPageCard v-else class="w-full max-w-md border-[var(--rule)] bg-[var(--paper-3)]">
+    <UPageCard v-else class="w-full max-w-none border-[var(--rule)] bg-[var(--paper-3)]">
       <div class="flex flex-col gap-4">
         <div class="text-center">
           <h2 class="text-xl font-semibold">

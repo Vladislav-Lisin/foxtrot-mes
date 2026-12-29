@@ -219,13 +219,20 @@ services:
         elif [ -n "$$TURN_LISTENING_IP" ]; then
           EXTRA_ARGS="--relay-ip=$$TURN_LISTENING_IP --listening-ip=$$TURN_LISTENING_IP"
         fi
+        # HAProxy sends TURN/TLS to loopback. Keep the public listener for UDP/TCP.
+        if [ -n "$$TURN_LISTENING_IP" ] && [ "$$TURN_LISTENING_IP" != "127.0.0.1" ]; then
+          EXTRA_ARGS="$$EXTRA_ARGS --listening-ip=127.0.0.1"
+        fi
         exec turnserver -n --log-file=stdout \
           --listening-port="$$TURN_UDP_PORT" --tls-listening-port="$$TURN_TLS_LISTEN_PORT" \
           --cert="$$TURN_TLS_CERT_FILE" --pkey="$$TURN_TLS_KEY_FILE" \
           --no-tlsv1 --no-tlsv1_1 \
           --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT" \
           --use-auth-secret --static-auth-secret="$$TURN_SECRET" \
-          --realm="$$TURN_REALM" --no-cli --no-loopback-peers --no-multicast-peers \
+          --realm="$$TURN_REALM" --no-cli --no-multicast-peers \
+          --denied-peer-ip=127.0.0.0-127.255.255.255 --denied-peer-ip=::1 \
+          --denied-peer-ip=0.0.0.0-0.255.255.255 \
+          --denied-peer-ip=193.43.146.151 \
           --denied-peer-ip=10.0.0.0-10.255.255.255 \
           --denied-peer-ip=172.16.0.0-172.31.255.255 \
           --denied-peer-ip=192.168.0.0-192.168.255.255 \

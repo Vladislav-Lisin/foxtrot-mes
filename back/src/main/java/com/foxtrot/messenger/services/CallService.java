@@ -89,6 +89,7 @@ public class CallService {
         requireCommunityMember(communityId, userId);
         var channel = communityChannels.lockById(channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Channel not found"));
+        if (channel.isPlatformBlocked()) throw new AccessDeniedException("Канал заблокирован");
         if (!communityId.equals(channel.getCommunityId()) || !"VOICE".equals(channel.getType())) {
             throw new EntityNotFoundException("Voice channel not found");
         }
@@ -106,6 +107,7 @@ public class CallService {
         requireCommunityMember(communityId, userId);
         var channel = communityChannels.findById(channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Channel not found"));
+        if (channel.isPlatformBlocked()) throw new AccessDeniedException("Канал заблокирован");
         if (!communityId.equals(channel.getCommunityId()) || !"VOICE".equals(channel.getType())) {
             throw new EntityNotFoundException("Voice channel not found");
         }
@@ -124,7 +126,10 @@ public class CallService {
 
     public void assertCommunityCallAccess(UUID callId, UUID userId) {
         Call call = getActiveOrAnyCall(callId);
-        if (call.getCommunityChannelId() != null) assertCanJoin(call, userId);
+        if (call.getCommunityChannelId() != null) {
+            if (communityChannels.findById(call.getCommunityChannelId()).map(c -> c.isPlatformBlocked()).orElse(true)) throw new AccessDeniedException("Канал заблокирован");
+            assertCanJoin(call, userId);
+        }
     }
 
     @Transactional
@@ -248,21 +253,27 @@ public class CallService {
         return keys;
     }
 
-    /**
-     * Имена участников конференции: userId -> имя. У гостя - введённое имя, у остальных - ник.
-     * Нужны, чтобы гость тоже видел, как его зовут собеседники (у него нет списка чатов).
-     */
-    public java.util.Map<String, String> getParticipantNames(UUID callId) {
-        List<CallParticipant> participants = callParticipantRepository.findByCallId(callId);
-        java.util.Map<UUID, String> usernames = chatService.usernamesOf(
-                participants.stream().filter(p -> p.getDisplayName() == null).map(CallParticipant::getUserId).toList());
-        java.util.Map<String, String> names = new java.util.HashMap<>();
-        for (CallParticipant p : participants) {
-            String name = p.getDisplayName() != null ? p.getDisplayName() + " (гость)" : usernames.get(p.getUserId());
-            if (name != null) {
-                names.put(p.getUserId().toString(), name);
-            }
+    public record ParticipantProfile(String name, String avatarUrl) {}
+
+    public java.util.Map<String, ParticipantProfile> getParticipantProfiles(UUID callId) {
+        var participants = callParticipantRepository.findByCallId(callId);
+        var profiles = chatService.callProfilesOf(participants.stream()
+                .filter(p -> p.getDisplayName() == null).map(CallParticipant::getUserId).distinct().toList());
+        var result = new java.util.HashMap<String, ParticipantProfile>();
+        for (var p : participants) {
+            var profile = p.getDisplayName() == null ? profiles.get(p.getUserId())
+                    : new ParticipantProfile(p.getDisplayName() + " (гость)", null);
+            if (profile == null) continue;
+            String id = p.getUserId().toString();
+            if (p.getLeftAt() == null && !Boolean.TRUE.equals(p.getKicked())) result.put(id, profile);
+            else result.putIfAbsent(id, new ParticipantProfile(profile.name(), null));
         }
+        return result;
+    }
+
+    public java.util.Map<String, String> getParticipantNames(UUID callId) {
+        var names = new java.util.HashMap<String, String>();
+        getParticipantProfiles(callId).forEach((id, profile) -> names.put(id, profile.name()));
         return names;
     }
 
@@ -382,6 +393,7 @@ public class CallService {
         if (call.getCommunityChannelId() != null) {
             var channel = communityChannels.findById(call.getCommunityChannelId())
                     .orElseThrow(() -> new AccessDeniedException("Канал недоступен"));
+            if (channel.isPlatformBlocked()) throw new AccessDeniedException("Канал заблокирован");
             requireCommunityMember(channel.getCommunityId(), userId);
         }
         if (call.getChatId() != null) {
@@ -526,6 +538,7 @@ public class CallService {
     private void notifyChatMembers(Call call, CallStatus status) {
         CallNotification notification = new CallNotification(call.getId(), call.getChatId(), call.getOwnerId(), status);
         for (ChatMember member : chatMemberRepository.findByChatId(call.getChatId())) {
+            if (member.getLeftAt() != null) continue;
             if (status == CallStatus.RINGING && member.getUserId().equals(call.getOwnerId())) {
                 continue; // хосту, который сам начал звонок, уведомление о входящем не нужно
             }

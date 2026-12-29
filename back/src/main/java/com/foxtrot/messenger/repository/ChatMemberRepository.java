@@ -15,6 +15,7 @@ import java.util.UUID;
 
 public interface ChatMemberRepository extends JpaRepository<ChatMember, UUID> {
 
+    @Query("select count(m) > 0 from ChatMember m where m.chatId = :chatId and m.userId = :userId and m.leftAt is null")
     boolean existsByChatIdAndUserId(UUID chatId, UUID userId);
     List<ChatMember> findByChatId(UUID chatId);
     Optional<ChatMember> findByChatIdAndUserId(UUID chatId, UUID userId);

@@ -48,6 +48,12 @@ public class FileStorageService {
     private static final Pattern ATTACHMENT_URL = Pattern.compile(
             "^/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp|gif|mp4|webm|mov)$");
     private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "webm", "mov");
+    private static final Map<String, String> DOCUMENT_TYPES = Map.of(
+            "application/pdf", ".pdf", "text/plain", ".txt",
+            "application/zip", ".zip", "application/json", ".json",
+            "application/msword", ".doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx");
 
     private static final String UPLOADS_PREFIX = "/uploads/";
 
@@ -83,7 +89,9 @@ public class FileStorageService {
         String contentType = file.getContentType();
         String extension = contentType == null ? null : ALLOWED_ATTACHMENT_TYPES.get(contentType.toLowerCase());
         if (extension == null) {
-            throw new IllegalArgumentException("Недопустимый формат - поддерживаются фото (PNG, JPEG, WEBP, GIF) и видео (MP4, WEBM, MOV)");
+            extension = contentType == null ? null : DOCUMENT_TYPES.get(contentType.toLowerCase());
+            if (extension == null) throw new IllegalArgumentException("Формат файла не поддерживается");
+            return new StoredAttachment(save(file, extension), "FILE");
         }
         if (contentType.toLowerCase().startsWith("video/")) {
             String url = file.getSize() > compressThresholdBytes
@@ -115,6 +123,17 @@ public class FileStorageService {
                 log.warn("Не удалось удалить файл вложения {}", file, e);
             }
         }
+    }
+
+    /** Copies an authorized message attachment so deletion of the source cannot break a forward. */
+    public String copyAttachment(String url) {
+        if (!ATTACHMENT_URL.matcher(url).matches()) throw new IllegalArgumentException("Недоступное вложение");
+        Path source = uploadsDir.resolve(url.substring(UPLOADS_PREFIX.length())).normalize();
+        String extension = url.substring(url.lastIndexOf('.'));
+        Path target = uploadsDir.resolve(UUID.randomUUID() + extension);
+        try { Files.copy(source, target); }
+        catch (IOException e) { throw new UncheckedIOException("Не удалось переслать вложение", e); }
+        return UPLOADS_PREFIX + target.getFileName();
     }
 
     private String save(MultipartFile file, String extension) {

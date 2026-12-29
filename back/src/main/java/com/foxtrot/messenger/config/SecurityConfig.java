@@ -33,16 +33,18 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.cors(cors -> {})
-            .csrf(csrf ->csrf.disable())
+            .sessionManagement(sm -> sm.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
+            // Only refresh/logout accept cookies for writes, both require X-Foxtrot and strict CORS.
+            .csrf(csrf -> csrf.disable())
             .exceptionHandling(eh -> eh
                     .authenticationEntryPoint(restAuthenticationEntryPoint)
                     .accessDeniedHandler(restAccessDeniedHandler)
             )
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers("/auth/register/start", "/auth/register/confirm", "/auth/authorization", "/auth/refresh", "/auth/logout").permitAll()
-                    // Загруженные картинки (фон чата) - статика, отдаётся браузеру напрямую,
-                    // без JWT в заголовке (как обычный <img src>/background-image).
-                    .requestMatchers("/uploads/**").permitAll()
+                    // UploadController checks ownership and membership, including for anonymous avatars.
+                    .requestMatchers(org.springframework.http.HttpMethod.GET, "/uploads/*").permitAll()
+                    .requestMatchers(org.springframework.http.HttpMethod.HEAD, "/uploads/*").permitAll()
                     // Гости: смотреть конференцию и войти в неё без учётной записи
                     .requestMatchers("/calls/*/info", "/calls/*/guest-join", "/calls/*/names", "/calls/*/keys").permitAll()
                     // SockJS performs HTTP requests to /ws/** before STOMP CONNECT (no Authorization header yet).
@@ -50,6 +52,7 @@ public class SecurityConfig {
                     .requestMatchers("/ws", "/ws/**").permitAll()
                     // Вебхуки от media-service - не пользовательский JWT, см. InternalServiceAuthFilter.
                     .requestMatchers("/internal/**").hasRole("INTERNAL_SERVICE")
+                    .requestMatchers("/admin/**").hasRole("ADMIN")
                     .anyRequest().authenticated()
             )
                     .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)

@@ -17,4 +17,5 @@ public class UserResponse {
     public String defaultBackgroundUrl;
     // Когда пользователь был в сети последний раз (ISO-8601), null - скрыто или неизвестно
     public String lastSeenAt;
+    public String platformRole;
 }

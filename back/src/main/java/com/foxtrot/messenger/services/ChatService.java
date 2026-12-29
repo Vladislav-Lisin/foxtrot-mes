@@ -72,6 +72,7 @@ public class ChatService {
     private final UserMapper userMapper;
     private final MessageRepository messageRepository;
     private final BlockService blockService;
+    private final PendingUploadRepository pending;
     private final FileStorageService fileStorageService;
     private final HiddenMessageRepository hiddenMessageRepository;
     private final ChatInviteRepository inviteRepository;
@@ -87,7 +88,8 @@ public class ChatService {
                        UserMapper userMapper,
                        MessageRepository messageRepository,
                        BlockService blockService,
-                       FileStorageService fileStorageService) {
+                       FileStorageService fileStorageService, PendingUploadRepository pending) {
+        this.pending = pending;
         this.hiddenMessageRepository = hiddenMessageRepository;
         this.inviteRepository = inviteRepository;
         this.transactionTemplate = transactionTemplate;
@@ -156,6 +158,8 @@ public class ChatService {
         response.setAttachmentUrl(message.getAttachmentUrl());
         response.setAttachmentType(message.getAttachmentType());
         response.setEditedAt(message.getEditedAt());
+        response.setReply(replyOf(message));
+        response.setForwardAuthor(message.getForwardAuthor());
         return response;
     }
 
@@ -165,6 +169,7 @@ public class ChatService {
     public FileStorageService.StoredAttachment uploadAttachment(UUID chatId, UUID userId, MultipartFile file) {
         requireMembership(chatId, userId);
         FileStorageService.StoredAttachment stored = fileStorageService.storeAttachment(file);
+        pending.save(new com.foxtrot.messenger.entity.PendingUpload(stored.url(), chatId, userId, stored.type()));
         Activity.log("ATTACHMENT_UPLOADED", "user", userId, "chat", chatId, "type", stored.type());
         return stored;
     }
@@ -365,12 +370,42 @@ public class ChatService {
         return chat.getId();
     }
 
+    public MessageResponse getReferencedMessage(UUID chatId, UUID messageId, UUID userId) {
+        Message message = referencedMessage(messageId, userId);
+        if (!message.getChatId().equals(chatId)) throw new AccessDeniedException("Сообщение из другого чата");
+        return toMessageResponse(message);
+    }
+
+    private Message referencedMessage(UUID id, UUID userId) {
+        Message source = messageRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Исходное сообщение недоступно"));
+        if (Boolean.TRUE.equals(source.getIsDeleted()) || source.getSystemKind() != null
+                || !chatMemberRepository.existsByChatIdAndUserId(source.getChatId(), userId)
+                || hiddenMessageRepository.existsByMessageIdAndUserId(id, userId)) {
+            throw new AccessDeniedException("Исходное сообщение недоступно");
+        }
+        return source;
+    }
+
+    private com.foxtrot.messenger.dto.response.MessageReply replyOf(Message message) {
+        if (message.getReplyToId() == null) return null;
+        Message source = messageRepository.findById(message.getReplyToId()).orElse(null);
+        if (source == null || Boolean.TRUE.equals(source.getIsDeleted()) || !source.getChatId().equals(message.getChatId())) {
+            return new com.foxtrot.messenger.dto.response.MessageReply(message.getReplyToId().toString(), "", "Сообщение удалено", false, true);
+        }
+        String author = userRepository.findById(source.getSenderId()).map(User::getUsername).orElse("Пользователь");
+        String text = message.getQuoteText() != null ? message.getQuoteText() : displayContent(source);
+        if (text == null || text.isBlank()) text = "VIDEO".equals(source.getAttachmentType()) ? "Видео" : "Вложение";
+        if (text.length() > 1000) text = text.substring(0, 1000);
+        return new com.foxtrot.messenger.dto.response.MessageReply(source.getId().toString(), author, text, message.getQuoteText() != null, false);
+    }
+
     @Transactional
     public ChatMessage processMessage(SendMessageRequest request, UUID userId) {
 
         UUID chatId = UUID.fromString(request.getChatId());
 
-        // проверка участия: писать может только действующий участник (вышедшие читают историю)
+        // проверка участия: писать может только действующий участник
         if (chatMemberRepository.findByChatIdAndUserId(chatId, userId).map(this::isActive).orElse(false) == false) {
             return null;
         }
@@ -388,8 +423,35 @@ public class ChatService {
         String attachmentUrl = request.getAttachmentUrl() == null || request.getAttachmentUrl().isBlank()
                 ? null
                 : request.getAttachmentUrl();
-        String attachmentType = attachmentUrl == null ? null : fileStorageService.attachmentTypeOf(attachmentUrl);
+        String attachmentType = null;
+        Message reply = request.getReplyToId() == null ? null : referencedMessage(request.getReplyToId(), userId);
+        if (reply != null && !reply.getChatId().equals(chatId)) throw new AccessDeniedException("Ответ доступен только в исходном чате");
+        String quote = request.getQuoteText();
+        if (quote != null && (reply == null || quote.isBlank() || quote.length() > 1000
+                || !displayContent(reply).contains(quote))) throw new IllegalArgumentException("Выберите фрагмент исходного сообщения, до 1000 символов");
+        Message forwarded = request.getForwardMessageId() == null ? null : referencedMessage(request.getForwardMessageId(), userId);
+        if (forwarded != null && (reply != null || attachmentUrl != null)) throw new IllegalArgumentException("Пересылка не совмещается с ответом или новым вложением");
+        if (forwarded != null) text = displayContent(forwarded);
+        if (text.length() > 10000) throw new IllegalArgumentException("Сообщение слишком длинное");
+        if (attachmentUrl != null) {
+            var upload = pending.findByUrlAndChatIdAndUserId(attachmentUrl, chatId, userId)
+                    .orElseThrow(() -> new AccessDeniedException("Недоступное вложение"));
+            attachmentType = upload.getType();
+            pending.delete(upload);
+        }
 
+        if (forwarded != null && forwarded.getAttachmentUrl() != null) {
+            attachmentUrl = fileStorageService.copyAttachment(forwarded.getAttachmentUrl());
+            attachmentType = forwarded.getAttachmentType();
+            final String copiedUrl = attachmentUrl;
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCompletion(int status) {
+                        if (status != STATUS_COMMITTED) fileStorageService.deleteAttachments(List.of(copiedUrl));
+                    }
+                });
+            }
+        }
         if (text.isBlank() && attachmentUrl == null) {
             return null;
         }
@@ -404,6 +466,12 @@ public class ChatService {
         entity.setIsDeleted(false);
         entity.setAttachmentUrl(attachmentUrl);
         entity.setAttachmentType(attachmentType);
+        entity.setReplyToId(reply == null ? null : reply.getId());
+        entity.setQuoteText(quote);
+        if (forwarded != null && !request.isHideForwardAuthor()) {
+            entity.setForwardAuthor(forwarded.getForwardAuthor() != null ? forwarded.getForwardAuthor()
+                    : userRepository.findById(forwarded.getSenderId()).map(User::getUsername).orElse("Пользователь"));
+        }
 
         Message saved = chatMessageRepository.save(entity);
         Activity.log("MESSAGE_SENT", "user", userId, "chat", chatId, "len", text.length(),
@@ -433,6 +501,8 @@ public class ChatService {
                 .status(MessageStatus.SENT)
                 .attachmentUrl(attachmentUrl)
                 .attachmentType(attachmentType)
+                .reply(replyOf(saved))
+                .forwardAuthor(saved.getForwardAuthor())
                 .build();
     }
 
@@ -450,7 +520,7 @@ public class ChatService {
         List<ChatMember> members = chatMemberRepository.findByChatId(chatId);
 
         ChatMember myMembership = members.stream()
-                .filter(m -> m.getUserId().equals(viewerId))
+                .filter(this::isActive).filter(m -> m.getUserId().equals(viewerId))
                 .findFirst()
                 .orElseThrow(() -> new AccessDeniedException("User is not a member of chat: " + chatId));
 
@@ -595,7 +665,7 @@ public class ChatService {
     }
 
     private ChatMember requireMembership(UUID chatId, UUID userId) {
-        return chatMemberRepository.findByChatIdAndUserId(chatId, userId)
+        return chatMemberRepository.findByChatIdAndUserId(chatId, userId).filter(this::isActive)
                 .orElseThrow(() -> new AccessDeniedException("Access denied to this chat"));
     }
 
@@ -668,7 +738,8 @@ public class ChatService {
 
     @Transactional
     public void deleteChatForMe(UUID chatId, UUID userId) {
-        ChatMember membership = requireMembership(chatId, userId);
+        ChatMember membership = chatMemberRepository.findByChatIdAndUserId(chatId, userId)
+                .orElseThrow(() -> new AccessDeniedException("Нет доступа к чату"));
         Chats chat = chatsRepository.findById(chatId)
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found: " + chatId));
         if (Boolean.TRUE.equals(chat.getSaved())) {
@@ -779,7 +850,7 @@ public class ChatService {
     }
 
     // Права: любой действующий участник - добавлять и звать по ссылке; админ - фото группы и удаление;
-    // создатель - ещё назначать админов. Вышедший читает историю, но ничего не меняет.
+    // создатель - ещё назначать админов.
     private ChatMember requireGroupMember(UUID chatId, UUID userId) {
         requireGroup(chatId);
         ChatMember membership = requireMembership(chatId, userId);
@@ -900,6 +971,8 @@ public class ChatService {
                 .status(MessageStatus.SENT)
                 .attachmentUrl(message.getAttachmentUrl())
                 .attachmentType(message.getAttachmentType())
+                .reply(replyOf(message))
+                .forwardAuthor(message.getForwardAuthor())
                 .systemKind(message.getSystemKind())
                 .callAnswered(message.getCallAnswered())
                 .callDurationSec(message.getCallDurationSec())
@@ -914,14 +987,14 @@ public class ChatService {
     }
 
     /** Имена пользователей по id (для подписей участников конференции). */
-    public java.util.Map<UUID, String> usernamesOf(java.util.Collection<UUID> userIds) {
+    public java.util.Map<UUID, CallService.ParticipantProfile> callProfilesOf(java.util.Collection<UUID> userIds) {
         return userRepository.findAllById(userIds).stream()
-                .collect(Collectors.toMap(User::getId, User::getUsername));
+                .collect(Collectors.toMap(User::getId, u -> new CallService.ParticipantProfile(u.getUsername(), u.getAvatarUrl())));
     }
 
-    /** Все строки участников (включая вышедших) - получатели превью, чтобы чат оставался в их списке. */
+    /** Рассылка только действующим участникам. */
     public List<UUID> memberIds(UUID chatId) {
-        return chatMemberRepository.findByChatId(chatId).stream().map(ChatMember::getUserId).toList();
+        return chatMemberRepository.findByChatId(chatId).stream().filter(this::isActive).map(ChatMember::getUserId).toList();
     }
 
     private void ensureAcceptsGroupInvites(User user) {
@@ -1263,7 +1336,7 @@ public class ChatService {
         }
 
         Activity.log("MESSAGE_DELETED_FOR_ALL", "user", userId, "chat", chatId, "message", messageId);
-        return chatMemberRepository.findByChatId(chatId).stream().map(ChatMember::getUserId).toList();
+        return chatMemberRepository.findByChatId(chatId).stream().filter(this::isActive).map(ChatMember::getUserId).toList();
     }
 
     /** Удалить у себя: сообщение скрывается только для этого пользователя. */
@@ -1314,6 +1387,6 @@ public class ChatService {
         messageRepository.save(message);
 
         Activity.log("MESSAGE_EDITED", "user", userId, "chat", chatId, "message", messageId);
-        return chatMemberRepository.findByChatId(chatId).stream().map(ChatMember::getUserId).toList();
+        return chatMemberRepository.findByChatId(chatId).stream().filter(this::isActive).map(ChatMember::getUserId).toList();
     }
 }

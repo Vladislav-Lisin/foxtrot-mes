@@ -26,7 +26,7 @@ class CommunityControllerTest {
     @BeforeEach void setup() {
         communities = mock(CommunityRepository.class); members = mock(CommunityMemberRepository.class);
         channels = mock(CommunityChannelRepository.class); messages = mock(CommunityMessageRepository.class);
-        controller = new CommunityController(communities, members, channels, messages, mock(UserRepository.class));
+        controller = new CommunityController(communities, members, channels, messages, mock(UserRepository.class), mock(com.foxtrot.messenger.services.FileStorageService.class), mock(org.springframework.jdbc.core.JdbcTemplate.class), mock(com.foxtrot.messenger.integration.MediaServiceClient.class));
         user = mock(UserPrincipal.class); userId = UUID.randomUUID(); communityId = UUID.randomUUID();
         when(user.getId()).thenReturn(userId);
     }
@@ -48,5 +48,18 @@ class CommunityControllerTest {
         when(channels.findById(channelId)).thenReturn(Optional.of(channel));
         assertThrows(ResponseStatusException.class, () -> controller.messages(user, communityId, channelId));
         verifyNoInteractions(messages);
+    }
+    @Test void nonMemberCannotMarkChannelReadOrMute() {
+        UUID channelId = UUID.randomUUID();
+        assertThrows(AccessDeniedException.class, () -> controller.markRead(user, communityId, channelId, new CommunityController.ReadRequest(UUID.randomUUID())));
+        assertThrows(AccessDeniedException.class, () -> controller.mute(user, communityId, channelId, new CommunityController.MuteRequest(true)));
+        verifyNoInteractions(channels, messages);
+    }
+    @Test void nonOwnerCannotChangeSettingsOrRemoveMembers() {
+        CommunityMember member = new CommunityMember(); member.setRole("ADMIN");
+        when(members.findByCommunityIdAndUserId(communityId, userId)).thenReturn(Optional.of(member));
+        assertThrows(AccessDeniedException.class, () -> controller.updateCommunity(user, communityId, new CommunityController.UpdateCommunity("new name")));
+        assertThrows(AccessDeniedException.class, () -> controller.removeMember(user, communityId, UUID.randomUUID()));
+        verifyNoInteractions(communities);
     }
 }

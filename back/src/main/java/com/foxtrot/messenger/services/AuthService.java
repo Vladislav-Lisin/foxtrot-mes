@@ -74,12 +74,13 @@ public class AuthService implements IAuthService {
             Activity.log("LOGIN_FAILED", "email", request.getEmail(), "reason", "bad_password");
             throw new InvalidCredentialsException("Неверный email или пароль.");
         }
+        if (user.isPlatformBlocked()) throw new InvalidCredentialsException("Неверный email или пароль.");
         Activity.log("LOGIN_OK", "user", user.getId());
         user.setLastSeen(LocalDateTime.now());
         userRepository.save(user); // иначе lastSeen нигде не персистится - "в сети" никогда не было бы правдой
-        String token = jwtService.generateToken(user.getEmail()); // создаём JWT
-
-        String refreshToken = refreshTokenService.create(user).getToken();
+        var session = refreshTokenService.create(user);
+        String token = jwtService.generateToken(user.getEmail(), session.getId());
+        String refreshToken = session.getSecret();
 
         return new AuthResponse(
                 userMapper.toDto(user), // данные пользователя
@@ -182,8 +183,9 @@ public class AuthService implements IAuthService {
         pendingRegistrationRepository.delete(pending);
         Activity.log("REGISTER_OK", "user", user.getId(), "username", user.getUsername());
 
-        String token = jwtService.generateToken(user.getEmail());
-        String refreshToken = refreshTokenService.create(user).getToken();
+        var session = refreshTokenService.create(user);
+        String token = jwtService.generateToken(user.getEmail(), session.getId());
+        String refreshToken = session.getSecret();
 
         return new AuthResponse(
                 userMapper.toDto(user),

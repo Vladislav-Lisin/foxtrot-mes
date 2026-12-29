@@ -60,8 +60,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isAccountNonLocked() {
-        // Natural hook for a future ban/suspend feature - not implemented yet.
-        return true;
+        return !user.isPlatformBlocked();
     }
 
     @Override
@@ -71,6 +70,6 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return !user.isPlatformBlocked();
     }
 }

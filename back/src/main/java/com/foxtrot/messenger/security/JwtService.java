@@ -26,37 +26,21 @@ public class JwtService {
     }
 
     //  Генерация токена
-    public String generateToken(String email) {
+    public String generateToken(String email, java.util.UUID session) {
         return Jwts.builder()
                 .setSubject(email)
+                .setId(session.toString())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + expirationMs))
                 .signWith(getSignKey(), SignatureAlgorithm.HS256)
                 .compact();
     }
 
-    // Получить email из токена
-    public String extractEmail(String token) {
-        return extractAllClaims(token).getSubject();
-    }
+    public long lifetimeSeconds() { return expirationMs / 1000; }
 
-    // Проверка токена
-    public boolean isTokenValid(String token, String email) {
-        final String extractedEmail = extractEmail(token);
-        return (extractedEmail.equals(email) && !isTokenExpired(token));
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractAllClaims(token).getExpiration().before(new Date());
-    }
-
-    private Claims extractAllClaims(String token) {
-        return Jwts.parserBuilder()
-                .setSigningKey(getSignKey())
-                .setAllowedClockSkewSeconds(300) // 5 minutes tolerance for clock differences
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
+    public boolean issuedAfter(Claims claims, java.time.Instant cutoff) {
+        Date issuedAt = claims.getIssuedAt();
+        return cutoff == null || (issuedAt != null && !issuedAt.toInstant().isBefore(cutoff));
     }
 
     // Safe extraction that returns null instead of throwing exception on expired token
@@ -64,7 +48,7 @@ public class JwtService {
         try {
             return Jwts.parserBuilder()
                     .setSigningKey(getSignKey())
-                    .setAllowedClockSkewSeconds(300)
+                    .setAllowedClockSkewSeconds(0)
                     .build()
                     .parseClaimsJws(token)
                     .getBody();
@@ -72,17 +56,6 @@ public class JwtService {
             return null; // Token is expired but well-formed
         } catch (Exception e) {
             return null; // Token is invalid
-        }
-    }
-
-    // Check if token is expired without throwing exception
-    public boolean isTokenExpiredSafe(String token) {
-        try {
-            return isTokenExpired(token);
-        } catch (ExpiredJwtException e) {
-            return true; // Yes, it's expired
-        } catch (Exception e) {
-            return true; // Treat invalid token as expired
         }
     }
 }

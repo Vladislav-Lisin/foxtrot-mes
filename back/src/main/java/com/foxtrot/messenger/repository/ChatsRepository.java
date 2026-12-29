@@ -33,7 +33,7 @@ public interface ChatsRepository extends JpaRepository<Chats, UUID> {
         select distinct c
         from Chats c
         join ChatMember m on m.chatId = c.id
-        where m.userId = :userId
+        where m.userId = :userId and m.leftAt is null
     """)
     List<Chats> findAllByMemberUserId(UUID userId);
 

@@ -12,6 +12,9 @@ public class CommunityChannel {
     @Column(nullable = false, length = 100) private String name;
     @Column(nullable = false, length = 16) private String type;
     @Column(nullable = false) private Instant createdAt;
+    @Column(name = "platform_blocked") private Boolean platformBlocked = false;
+    public boolean isPlatformBlocked() { return Boolean.TRUE.equals(platformBlocked); }
+    public void setPlatformBlocked(boolean value) { platformBlocked = value; }
     public UUID getId() { return id; }
     public UUID getCommunityId() { return communityId; }
     public void setCommunityId(UUID value) { communityId = value; }

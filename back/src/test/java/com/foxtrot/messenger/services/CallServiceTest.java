@@ -296,4 +296,23 @@ class CallServiceTest {
         assertThat(call.getStatus()).isEqualTo(CallStatus.ENDED);
         verify(mediaServiceClient).closeRoom(callId);
     }
+
+    @Test
+    void conferenceAvatarsAreOnlyShownForPresentRegisteredParticipants() {
+        UUID call = UUID.randomUUID();
+        var member = new CallParticipant();
+        member.setUserId(UUID.randomUUID());
+        var guest = new CallParticipant();
+        guest.setUserId(UUID.randomUUID());
+        guest.setDisplayName("Ира");
+        when(callParticipantRepository.findByCallId(call)).thenReturn(List.of(member, guest));
+        var profile = new CallService.ParticipantProfile("Саша", "/uploads/photo.jpg");
+        when(chatService.callProfilesOf(List.of(member.getUserId()))).thenReturn(java.util.Map.of(member.getUserId(), profile));
+        var result = callService.getParticipantProfiles(call);
+        assertThat(result.get(member.getUserId().toString())).isEqualTo(profile);
+        assertThat(result.get(guest.getUserId().toString()).avatarUrl()).isNull();
+        member.setLeftAt(java.time.Instant.now());
+        assertThat(callService.getParticipantProfiles(call).get(member.getUserId().toString()).avatarUrl()).isNull();
+        assertThat(callService.getParticipantNames(call)).containsEntry(member.getUserId().toString(), "Саша");
+    }
 }

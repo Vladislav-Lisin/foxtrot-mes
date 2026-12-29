@@ -12,6 +12,7 @@ public class Community {
     @Column(nullable = false) private UUID ownerId;
     @Column(nullable = false) private boolean publicAccess;
     @Column(nullable = false) private Instant createdAt;
+    @Column(name = "avatar_url") private String avatarUrl;
     public UUID getId() { return id; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
@@ -21,4 +22,6 @@ public class Community {
     public void setPublicAccess(boolean value) { publicAccess = value; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getAvatarUrl() { return avatarUrl; }
+    public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
 }

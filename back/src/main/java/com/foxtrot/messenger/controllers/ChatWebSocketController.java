@@ -82,6 +82,7 @@ public class ChatWebSocketController {
             // обновляем превью чата в списке у всех участников (личная очередь)
             var members = chatMemberRepository.findByChatId(chatId);
             for (var member : members) {
+            if (member.getLeftAt() != null) continue;
                 ChatPreviewDTO preview = chatService.buildChatPreviewForUser(chatId, member.getUserId());
                 messagingTemplate.convertAndSendToUser(
                         member.getUserId().toString(),
@@ -133,12 +134,14 @@ public class ChatWebSocketController {
             UUID chatId = UUID.fromString(request.getChatId());
 
             // 1. обновляем БД
+            if (!chatMemberRepository.existsByChatIdAndUserId(chatId, userId)) return;
             chatService.markChatAsRead(chatId, userId);
 
             // 2. уведомляем остальных участников
             var members = chatMemberRepository.findByChatId(chatId);
 
             for (var member : members) {
+            if (member.getLeftAt() != null) continue;
                 // не отправляем самому себе
                 if (member.getUserId().equals(userId)) continue;
 

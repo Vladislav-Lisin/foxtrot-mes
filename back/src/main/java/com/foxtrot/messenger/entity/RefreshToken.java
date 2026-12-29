@@ -27,6 +27,12 @@ public class RefreshToken {
     @Column(name="expiry_date")
     private Date expiryDate;
 
+    private java.time.Instant validUntil;
+    private java.time.Instant refreshedAt;
+
+    @jakarta.persistence.Transient
+    private String secret;
+
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
     private User user;

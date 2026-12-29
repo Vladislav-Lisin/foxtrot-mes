@@ -12,7 +12,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.foxtrot.messenger.services.FileStorageService;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.foxtrot.messenger.integration.MediaServiceClient;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -25,8 +29,14 @@ public class CommunityController {
     private final CommunityChannelRepository channels;
     private final CommunityMessageRepository messages;
     private final UserRepository users;
-    public CommunityController(CommunityRepository communities, CommunityMemberRepository members, CommunityChannelRepository channels, CommunityMessageRepository messages, UserRepository users) {
+    private final FileStorageService files;
+    private final JdbcTemplate jdbc;
+    private final MediaServiceClient media;
+    public CommunityController(CommunityRepository communities, CommunityMemberRepository members, CommunityChannelRepository channels, CommunityMessageRepository messages, UserRepository users, FileStorageService files, JdbcTemplate jdbc, MediaServiceClient media) {
         this.communities = communities; this.members = members; this.channels = channels; this.messages = messages; this.users = users;
+        this.files = files;
+        this.jdbc = jdbc;
+        this.media = media;
     }
     public record CreateCommunity(@NotBlank @Size(max = 100) String name, boolean publicAccess) {}
     public record CreateChannel(@NotBlank @Size(max = 100) String name, @NotBlank String type) {}
@@ -34,6 +44,46 @@ public class CommunityController {
     public record AddMember(@NotBlank @Size(max = 50) String tag) {}
     public record ChangeRole(@NotBlank String role) {}
     public record MemberView(UUID id, String username, String tag, String avatarUrl, String role) {}
+    public record ChannelStatus(UUID channelId, UUID communityId, long unreadCount, boolean muted) {}
+    public record ReadRequest(UUID messageId) {}
+    public record MuteRequest(boolean muted) {}
+    public record UpdateCommunity(@NotBlank @Size(max = 100) String name) {}
+
+    @GetMapping("/channel-status")
+    public List<ChannelStatus> channelStatus(@AuthenticationPrincipal UserPrincipal user) {
+        return jdbc.query("""
+            select c.id,c.community_id,coalesce(s.muted,false) muted,
+              count(m.id) filter (where m.sender_id <> ? and (s.last_read_at is null or m.created_at > s.last_read_at)) unread
+            from community_channels c join community_members cm on cm.community_id=c.community_id and cm.user_id=?
+            left join community_channel_states s on s.channel_id=c.id and s.user_id=cm.user_id
+            left join community_messages m on m.channel_id=c.id
+            where c.type='TEXT' and not coalesce(c.platform_blocked,false)
+            group by c.id,c.community_id,s.muted
+            """, (rs,i) -> new ChannelStatus((UUID)rs.getObject("id"),(UUID)rs.getObject("community_id"),rs.getLong("unread"),rs.getBoolean("muted")), user.getId(),user.getId());
+    }
+
+    @PostMapping("/{id}/channels/{channelId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markRead(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable UUID channelId, @RequestBody ReadRequest request) {
+        requireTextChannel(id, channelId, user.getId());
+        if (request.messageId() == null) return;
+        CommunityMessage message = messages.findById(request.messageId()).filter(m -> channelId.equals(m.getChannelId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        jdbc.update("""
+            insert into community_channel_states(id,channel_id,user_id,last_read_at,muted) values (?,?,?,?,false)
+            on conflict (channel_id,user_id) do update set last_read_at=greatest(community_channel_states.last_read_at,excluded.last_read_at)
+            """, UUID.randomUUID(), channelId, user.getId(), java.sql.Timestamp.from(message.getCreatedAt()));
+    }
+
+    @PutMapping("/{id}/channels/{channelId}/mute")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void mute(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable UUID channelId, @RequestBody MuteRequest request) {
+        requireTextChannel(id, channelId, user.getId());
+        jdbc.update("""
+            insert into community_channel_states(id,channel_id,user_id,muted) values (?,?,?,?)
+            on conflict (channel_id,user_id) do update set muted=excluded.muted
+            """,UUID.randomUUID(),channelId,user.getId(),request.muted());
+    }
 
     @GetMapping
     public List<Community> list(@AuthenticationPrincipal UserPrincipal user) {
@@ -56,7 +106,7 @@ public class CommunityController {
     @GetMapping("/{id}/channels")
     public List<CommunityChannel> channels(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id) {
         requireMember(id, user.getId());
-        return channels.findByCommunityIdOrderByCreatedAtAsc(id);
+        return channels.findByCommunityIdOrderByCreatedAtAsc(id).stream().filter(channel -> !channel.isPlatformBlocked()).toList();
     }
     @GetMapping("/{id}/members")
     public List<MemberView> members(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id) {
@@ -78,6 +128,41 @@ public class CommunityController {
         CommunityMember member = new CommunityMember(); member.setCommunityId(id); member.setUserId(person.getId()); member.setRole("MEMBER");
         members.save(member);
         return new MemberView(person.getId(), person.getUsername(), person.getTag(), person.getAvatarUrl(), member.getRole());
+    }
+    @PutMapping("/{id}")
+    @Transactional
+    public Community updateCommunity(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @Valid @RequestBody UpdateCommunity request) {
+        requireOwner(id, user.getId());
+        Community community = communities.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String name = request.name().trim();
+        if (name.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите название сервера");
+        community.setName(name);
+        return communities.save(community);
+    }
+    @PostMapping(value = "/{id}/avatar", consumes = "multipart/form-data")
+    @Transactional
+    public Community updateAvatar(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @RequestParam("file") MultipartFile file) {
+        requireOwner(id, user.getId());
+        Community community = communities.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        community.setAvatarUrl(files.store(file));
+        return communities.save(community);
+    }
+    @DeleteMapping("/{id}/members/{memberId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void removeMember(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable UUID memberId) {
+        requireOwner(id, user.getId());
+        CommunityMember target = requireMember(id, memberId);
+        if ("OWNER".equals(target.getRole())) throw new AccessDeniedException("Нельзя удалить владельца");
+        List<UUID> activeCalls = jdbc.queryForList("""
+                select cp.call_id from call_participants cp join calls c on c.id=cp.call_id
+                join community_channels ch on ch.id=c.community_channel_id
+                where ch.community_id=? and cp.user_id=? and cp.left_at is null and c.status in ('ACTIVE','RINGING')
+                """, UUID.class, id, memberId);
+        for (UUID callId : activeCalls) media.kickParticipant(callId, memberId);
+        jdbc.update("update call_participants set left_at=now() where user_id=? and left_at is null and call_id in (select c.id from calls c join community_channels ch on ch.id=c.community_channel_id where ch.community_id=?)", memberId, id);
+        jdbc.update("delete from community_channel_states where user_id=? and channel_id in (select id from community_channels where community_id=?)", memberId, id);
+        members.delete(target);
     }
     @PutMapping("/{id}/members/{memberId}/role")
     @Transactional
@@ -112,9 +197,22 @@ public class CommunityController {
         message.setChannelId(channelId); message.setSenderId(user.getId()); message.setContent(request.content().trim()); message.setCreatedAt(Instant.now());
         return messages.save(message);
     }
+    @PostMapping(value = "/{id}/channels/{channelId}/messages/attachment", consumes = "multipart/form-data")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CommunityMessage sendAttachment(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id, @PathVariable UUID channelId,
+            @RequestParam("file") MultipartFile file, @RequestParam(defaultValue = "") String content) {
+        requireTextChannel(id, channelId, user.getId());
+        if (content.length() > 4000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Сообщение слишком длинное");
+        var stored = files.storeAttachment(file);
+        CommunityMessage message = new CommunityMessage();
+        message.setChannelId(channelId); message.setSenderId(user.getId()); message.setContent(content.trim()); message.setCreatedAt(Instant.now());
+        message.setAttachmentUrl(stored.url()); message.setAttachmentType(stored.type()); message.setAttachmentName(file.getOriginalFilename());
+        return messages.save(message);
+    }
     private void requireTextChannel(UUID communityId, UUID channelId, UUID userId) {
         requireMember(communityId, userId);
         CommunityChannel channel = channels.findById(channelId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (channel.isPlatformBlocked()) throw new AccessDeniedException("Канал заблокирован");
         if (!channel.getCommunityId().equals(communityId) || !channel.getType().equals("TEXT")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
     private CommunityMember requireMember(UUID communityId, UUID userId) {
@@ -122,6 +220,9 @@ public class CommunityController {
     }
     private void requireAdmin(UUID id, UUID userId) {
         if (!List.of("OWNER", "ADMIN").contains(requireMember(id, userId).getRole())) throw new AccessDeniedException("Недостаточно прав");
+    }
+    private void requireOwner(UUID id, UUID userId) {
+        if (!"OWNER".equals(requireMember(id, userId).getRole())) throw new AccessDeniedException("Только владелец может менять настройки сервера");
     }
     private CommunityChannel createChannelInternal(UUID id, String name, String type) {
         CommunityChannel channel = new CommunityChannel();

@@ -74,6 +74,15 @@ public class User {
     @Column(name = "platform_role", nullable = false)
     private UserRole platformRole = UserRole.USER;
 
+    @Column(name = "platform_blocked")
+    private Boolean platformBlocked = false;
+    @Column(name = "sessions_revoked_at") private java.time.Instant sessionsRevokedAt;
+
+    public boolean isPlatformBlocked() { return Boolean.TRUE.equals(platformBlocked); }
+    public void setPlatformBlocked(boolean value) { platformBlocked = value; }
+    public java.time.Instant getSessionsRevokedAt() { return sessionsRevokedAt; }
+    public void setSessionsRevokedAt(java.time.Instant value) { sessionsRevokedAt = value; }
+
     // getters/setters
 
     public UUID getId() {

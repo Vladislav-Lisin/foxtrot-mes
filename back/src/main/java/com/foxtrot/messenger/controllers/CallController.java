@@ -97,6 +97,13 @@ public class CallController {
         return ResponseEntity.ok(callService.getParticipantIdentityKeys(callId));
     }
 
+    @GetMapping(value = "/{callId}/names", params = "profiles=true")
+    public ResponseEntity<java.util.Map<String, CallService.ParticipantProfile>> profiles(
+            @PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
+        callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());
+        return ResponseEntity.ok(callService.getParticipantProfiles(callId));
+    }
+
     @GetMapping("/{callId}/names")
     public ResponseEntity<java.util.Map<String, String>> guestNames(@PathVariable UUID callId, @AuthenticationPrincipal UserPrincipal principal) {
         callService.assertCommunityCallAccess(callId, principal == null ? null : principal.getId());

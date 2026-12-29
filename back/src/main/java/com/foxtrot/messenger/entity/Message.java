@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "messages")
+@Table(name = "messages", indexes=@jakarta.persistence.Index(name="idx_messages_file", columnList="attachment_url"))
 public class Message {
 
     @Id
@@ -40,6 +40,19 @@ public class Message {
     // Время последней правки текста; null - сообщение не редактировалось
     @Column(name = "edited_at")
     private java.time.Instant editedAt;
+
+    @Column(name = "reply_to_id")
+    private UUID replyToId;
+    public UUID getReplyToId() { return replyToId; }
+    public void setReplyToId(UUID value) { replyToId = value; }
+    @Column(name = "quote_text", columnDefinition = "text")
+    private String quoteText;
+    public String getQuoteText() { return quoteText; }
+    public void setQuoteText(String value) { quoteText = value; }
+    @Column(name = "forward_author", columnDefinition = "text")
+    private String forwardAuthor;
+    public String getForwardAuthor() { return forwardAuthor; }
+    public void setForwardAuthor(String value) { forwardAuthor = value; }
 
     // getters/setters
 

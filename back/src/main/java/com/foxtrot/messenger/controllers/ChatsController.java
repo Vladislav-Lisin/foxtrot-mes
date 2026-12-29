@@ -42,6 +42,24 @@ public class ChatsController {
         this.chatBroadcaster = chatBroadcaster;
     }
 
+    @GetMapping("/{chatId}/messages/{messageId}")
+    public com.foxtrot.messenger.dto.response.MessageResponse getMessage(@PathVariable UUID chatId,
+            @PathVariable UUID messageId, @AuthenticationPrincipal UserPrincipal principal) {
+        return chatService.getReferencedMessage(chatId, messageId, principal.getId());
+    }
+
+    @PostMapping("/{chatId}/messages")
+    public ChatMessage sendMessage(@PathVariable UUID chatId,
+            @RequestBody com.foxtrot.messenger.dto.request.SendMessageRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        request.setChatId(chatId.toString());
+        ChatMessage message = chatService.processMessage(request, principal.getId());
+        if (message == null) throw new org.springframework.security.access.AccessDeniedException("Нельзя отправить сообщение в этот чат");
+        messagingTemplate.convertAndSend("/topic/chat/" + chatId, message);
+        chatBroadcaster.previewsChanged(chatId);
+        return message;
+    }
+
     @PostMapping("/finder")
     public ResponseEntity<ChatFinderResponse> findChatByTag(@Valid @RequestBody ChatFinderRequest request,
                                                               @AuthenticationPrincipal UserPrincipal principal){

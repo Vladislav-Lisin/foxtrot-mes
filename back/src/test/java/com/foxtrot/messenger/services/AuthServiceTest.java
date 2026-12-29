@@ -92,9 +92,9 @@ class AuthServiceTest {
     void loginSucceedsWithCorrectCredentials() {
         User user = userWithPassword("correct-password");
         when(userRepository.findByEmail("test@example.com")).thenReturn(Optional.of(user));
-        when(jwtService.generateToken("test@example.com")).thenReturn("jwt-token");
+        when(jwtService.generateToken("test@example.com", null)).thenReturn("jwt-token");
         RefreshToken refreshToken = new RefreshToken();
-        refreshToken.setToken("refresh-token");
+        refreshToken.setSecret("refresh-token");
         when(refreshTokenService.create(user)).thenReturn(refreshToken);
         when(userMapper.toDto(user)).thenReturn(new UserResponse());
 
@@ -113,7 +113,7 @@ class AuthServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class);
 
         // JWT не должен выпускаться при неверном пароле
-        verify(jwtService, never()).generateToken(any());
+        verify(jwtService, never()).generateToken(any(), any());
     }
 
     @Test
@@ -175,9 +175,9 @@ class AuthServiceTest {
         when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
         when(userRepository.findByUsername("newuser")).thenReturn(Optional.empty());
         when(roleRepository.findByName("USER")).thenReturn(Optional.of(new Role()));
-        when(jwtService.generateToken("new@example.com")).thenReturn("jwt-token");
+        when(jwtService.generateToken("new@example.com", null)).thenReturn("jwt-token");
         RefreshToken refreshToken = new RefreshToken();
-        refreshToken.setToken("refresh-token");
+        refreshToken.setSecret("refresh-token");
         when(refreshTokenService.create(any())).thenReturn(refreshToken);
         when(userMapper.toDto(any())).thenReturn(new UserResponse());
 

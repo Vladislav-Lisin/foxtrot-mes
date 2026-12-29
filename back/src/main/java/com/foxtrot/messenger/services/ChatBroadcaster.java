@@ -34,6 +34,7 @@ public class ChatBroadcaster {
 
     public void previewsChanged(UUID chatId) {
         for (ChatMember member : chatMemberRepository.findByChatId(chatId)) {
+            if (member.getLeftAt() != null) continue;
             messagingTemplate.convertAndSendToUser(
                     member.getUserId().toString(),
                     "/queue/chats",

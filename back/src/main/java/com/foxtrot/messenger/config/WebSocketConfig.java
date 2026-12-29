@@ -43,13 +43,22 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry
                 .addEndpoint("/ws")
                 .setAllowedOriginPatterns(allowedOriginPatterns)
-                .addInterceptors(new WebSocketQueryTokenHandshakeInterceptor())
                 .withSockJS();
     }
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(webSocketAuthInterceptor);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(webSocketAuthInterceptor.outbound());
+    }
+
+    @Override
+    public void configureWebSocketTransport(org.springframework.web.socket.config.annotation.WebSocketTransportRegistration transport) {
+        transport.addDecoratorFactory(webSocketAuthInterceptor::track);
     }
 
     @Override

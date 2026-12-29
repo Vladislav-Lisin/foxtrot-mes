@@ -8,9 +8,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import java.util.List;
+import java.util.UUID;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -20,12 +22,16 @@ import com.foxtrot.messenger.entity.User;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    private final RefreshTokenService sessions;
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final JdbcTemplate jdbc;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository, JdbcTemplate jdbc, RefreshTokenService sessions) {
+        this.sessions = sessions;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
+        this.jdbc = jdbc;
     }
 
     @Override
@@ -35,7 +41,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        final String authHeader = request.getHeader("Authorization");
+        String authHeader = request.getHeader("Authorization");
+        boolean media = request.getRequestURI().startsWith("/uploads/") &&
+                ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()));
+        if (media && authHeader == null && request.getCookies() != null) {
+            for (var cookie : request.getCookies()) {
+                if ("ft_media".equals(cookie.getName())) authHeader = "Bearer " + cookie.getValue();
+            }
+        }
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
@@ -44,10 +57,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         final String token = authHeader.substring(7);
 
-        final String email;
+        var claims = jwtService.extractAllClaimsIfValid(token);
+        if (claims == null || claims.getId() == null || claims.getExpiration() == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+        final String email = claims.getSubject();
+        final UUID sessionId;
         try {
-            email = jwtService.extractEmail(token);
-        } catch (Exception e) {
+            sessionId = UUID.fromString(claims.getId());
+        } catch (IllegalArgumentException ex) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -63,10 +82,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             var user = userOpt.get();
 
-            if (jwtService.isTokenValid(token, user.getEmail())) {
+            if (user.isPlatformBlocked() || !sessions.active(sessionId, user.getId())) {
+                filterChain.doFilter(request, response);
+                return;
+            }
 
-                touchLastSeen(user);
+            if (jwtService.issuedAfter(claims, user.getSessionsRevokedAt())) {
+                request.setAttribute("sessionId", sessionId);
+                if (!media) {
 
+                    touchLastSeen(user);
+                    jdbc.update("insert into hourly_activity(id,user_id,hour_start) values (?,?,?) on conflict (user_id,hour_start) do nothing", UUID.randomUUID(), user.getId(), java.sql.Timestamp.from(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS)));
+
+                }
                 var authorities = List.of(
                         new SimpleGrantedAuthority("ROLE_" + user.getPlatformRole().name())
                 );
@@ -96,8 +124,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime last = user.getLastSeen();
         if (last == null || Duration.between(last, now).compareTo(LAST_SEEN_UPDATE_THRESHOLD) > 0) {
-            user.setLastSeen(now);
-            userRepository.save(user);
+            jdbc.update("update users set last_seen=? where id=? and coalesce(platform_blocked,false)=false", java.sql.Timestamp.valueOf(now), user.getId());
         }
     }
 }

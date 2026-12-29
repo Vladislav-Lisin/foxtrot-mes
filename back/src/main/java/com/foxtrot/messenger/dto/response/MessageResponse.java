@@ -17,6 +17,8 @@ public class MessageResponse {
     private Boolean isDeleted;
     private String attachmentUrl;
     private String attachmentType;
+    private com.foxtrot.messenger.dto.response.MessageReply reply;
+    private String forwardAuthor;
     private Instant editedAt;
     private String systemKind;
     private Boolean callAnswered;
